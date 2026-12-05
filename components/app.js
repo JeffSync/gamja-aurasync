@@ -45,6 +45,7 @@ import { natureMessage, compterPourToi, totalPourToi } from "../lib/pour-toi.js"
 import { contenuNotification, doitNotifier, optionsNotification, tagConversation, etatPermission, peutProposer, CLE_REFUS } from "../lib/notifications.js";
 import { creerNotifier, enregistrerServiceWorker } from "../lib/notifier.js";
 import { refusSuspension } from "../lib/suspension.js";
+import { relireConfig } from "../lib/identifiants.js";
 import { creerCacheFiches } from "../lib/fiche.js";
 import { estServeur } from "../lib/serveur.js";
 import { setup as setupKeybindings } from "../keybindings.js";
@@ -1067,6 +1068,10 @@ export default class App extends Component {
 		let client = new Client({
 			...fillConnectParams(params),
 			eventPlayback: this.state.settings.bufferEvents !== BufferEventsDisplayMode.HIDE,
+			// D-081 : le mot de passe technique perime deux minutes apres sa
+			// remise ; chaque reconnexion relit config.json (lib/identifiants.js).
+			// Hors des connectParams : jamais garde dans le navigateur.
+			relireIdentifiants: () => relireConfig((url, options) => fetch(url, options)),
 		});
 		client.debug = this.debug;
 
@@ -1111,6 +1116,11 @@ export default class App extends Component {
 			this.setState({ fin: { message: displayError(message), bouton } });
 		});
 
+		// Suspendu(e) entre deux connexions : l'ecran de fermeture (D-067)
+		client.addEventListener("suspendu", (event) => {
+			this.setState({ suspendu: event.detail });
+		});
+
 		client.addEventListener("restriction", (event) => {
 			this.setState({ restreint: event.detail.restreint });
 		});
@@ -1150,7 +1160,7 @@ export default class App extends Component {
 
 		let client = this.clients.get(serverID);
 		if (client) {
-			client.reconnect();
+			client.reconnecterFrais();
 		}
 	}
 
