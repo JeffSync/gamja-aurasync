@@ -48,6 +48,7 @@ import { refusSuspension } from "../lib/suspension.js";
 import { relireConfig } from "../lib/identifiants.js";
 import { creerCacheFiches } from "../lib/fiche.js";
 import { estServeur } from "../lib/serveur.js";
+import { lireAdresse, parserRecherche } from "../lib/adresse.js";
 import { setup as setupKeybindings } from "../keybindings.js";
 import * as store from "../store.js";
 
@@ -114,19 +115,6 @@ function isProduction() {
 	} catch (_err) {
 		return false;
 	}
-}
-
-function parseQueryString() {
-	let query = window.location.search.substring(1);
-	let params = {};
-	query.split("&").forEach((s) => {
-		if (!s) {
-			return;
-		}
-		let pair = s.split("=");
-		params[decodeURIComponent(pair[0])] = decodeURIComponent(pair[1] || "");
-	});
-	return params;
 }
 
 function splitHostPort(str) {
@@ -457,29 +445,25 @@ export default class App extends Component {
 			}
 		}
 
-		let queryParams = parseQueryString();
+		let adresse = lireAdresse(window.location.search, { production: isProduction() });
 		// Don't allow to silently override the server URL if there's one in
 		// config.json, because this has security implications. But still allow
 		// setting server to an empty string to reveal the server field in the
 		// connect form.
-		if (typeof queryParams.server === "string" && (!connectParams.url || !queryParams.server)) {
-			connectParams.url = queryParams.server;
+		if (typeof adresse.server === "string" && (!connectParams.url || !adresse.server)) {
+			connectParams.url = adresse.server;
 
 			// When using a custom server, some configuration options don't
 			// make sense anymore.
 			config.server.auth = null;
 		}
-		if (typeof queryParams.nick === "string") {
-			connectParams.nick = queryParams.nick;
+		// Ni ?nick= (le pseudo est celui du compte, CGU § 7) ni ?channels=
+		// (D-065) : lib/adresse.js ne les lit pas
+		if (typeof adresse.open === "string") {
+			this.autoOpenURL = irc.parseURL(adresse.open);
 		}
-		// ?channels= n'est plus lu (D-065) : les salons viennent du compte
-		if (typeof queryParams.open === "string") {
-			this.autoOpenURL = irc.parseURL(queryParams.open);
-		}
-		if (queryParams.debug === "1") {
-			this.debug = true;
-		} else if (queryParams.debug === "0") {
-			this.debug = false;
+		if (typeof adresse.debug === "boolean") {
+			this.debug = adresse.debug;
 		}
 
 		if (window.location.hash) {
@@ -500,6 +484,8 @@ export default class App extends Component {
 		}
 
 		if (config.server.auth === "oauth2" && !connectParams.saslOauthBearer) {
+			// Retour d'OAuth 2.0 seulement (gamja d'origine, inutilise par AuraSync)
+			let queryParams = parserRecherche(window.location.search);
 			if (queryParams.error) {
 				console.error("OAuth 2.0 authorization failed: ", queryParams.error);
 				this.showError("Authentification refusée : " + (queryParams.error_description || queryParams.error));
