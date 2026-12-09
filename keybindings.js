@@ -14,7 +14,7 @@ export const keybindings = [
 	{
 		key: "h",
 		altKey: true,
-		description: "Mark all messages as read",
+		description: "Marquer tous les messages comme lus",
 		execute: (app) => {
 			app.setState((state) => {
 				let buffers = new Map();
@@ -48,7 +48,7 @@ export const keybindings = [
 	{
 		key: "a",
 		altKey: true,
-		description: "Jump to next buffer with activity",
+		description: "Aller à la prochaine conversation avec de l'activité",
 		execute: (app) => {
 			// TODO: order by age if same priority
 			let firstServerBuffer = null;
@@ -77,7 +77,7 @@ export const keybindings = [
 	{
 		key: "ArrowUp",
 		altKey: true,
-		description: "Jump to the previous buffer",
+		description: "Aller à la conversation précédente",
 		execute: (app) => {
 			let prev = getSiblingBuffer(app.state.buffers, app.state.activeBuffer, -1);
 			if (prev) {
@@ -88,7 +88,7 @@ export const keybindings = [
 	{
 		key: "ArrowDown",
 		altKey: true,
-		description: "Jump to the next buffer",
+		description: "Aller à la conversation suivante",
 		execute: (app) => {
 			let next = getSiblingBuffer(app.state.buffers, app.state.activeBuffer, 1);
 			if (next) {
@@ -99,7 +99,7 @@ export const keybindings = [
 	{
 		key: "k",
 		ctrlKey: true,
-		description: "Switch to a buffer",
+		description: "Changer de conversation",
 		execute: (app) => {
 			app.openDialog("switch");
 		},

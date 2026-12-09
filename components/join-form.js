@@ -36,13 +36,13 @@ export default class JoinForm extends Component {
 		return html`
 			<form onInput=${this.handleInput} onSubmit=${this.handleSubmit}>
 				<label>
-					Channel:<br/>
+					Salon :<br/>
 					<input type="text" name="channel" value=${this.state.channel} autofocus required/>
 				</label>
 				<br/>
 
 				<br/>
-				<button>Join</button>
+				<button>Rejoindre</button>
 			</form>
 		`;
 	}

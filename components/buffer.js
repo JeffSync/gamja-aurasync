@@ -421,10 +421,10 @@ export class LogLine extends Component {
 
 			switch (msg.params[0]) {
 			case "SUCCESS":
-				content = html`A new account has been created, you are now authenticated as ${account}`;
+				content = html`Un nouveau compte a été créé, tu es maintenant authentifié(e) en tant que ${account}`;
 				break;
 			case "VERIFICATION_REQUIRED":
-				content = html`A new account has been created, but you need to <a href="#" onClick=${handleVerifyClick}>verify it</a>: ${linkify(reason, onChannelClick)}`;
+				content = html`Un nouveau compte a été créé, mais tu dois encore <a href="#" onClick=${handleVerifyClick}>le vérifier</a> : ${linkify(reason, onChannelClick)}`;
 				break;
 			}
 			break;
@@ -518,9 +518,9 @@ class ProtocolHandlerNagger extends Component {
 }
 
 function AccountNagger({ server, onAuthClick, onRegisterClick }) {
-	let accDesc = "an account on this server";
+	let accDesc = "un compte sur ce serveur";
 	if (server.name) {
-		accDesc = "a " + server.name + " account";
+		accDesc = "un compte sur " + server.name;
 	}
 
 	function handleAuthClick(event) {
@@ -533,16 +533,16 @@ function AccountNagger({ server, onAuthClick, onRegisterClick }) {
 	}
 
 	let msg = [html`
-		You are unauthenticated on this server,
+		Tu n'es pas authentifié(e) sur ce serveur :
 		${" "}
-		<a href="#" onClick=${handleAuthClick}>login</a>
+		<a href="#" onClick=${handleAuthClick}>connecte-toi</a>
 		${" "}
 	`];
 
 	if (server.supportsAccountRegistration) {
-		msg.push(html`or <a href="#" onClick=${handleRegisterClick}>register</a> ${accDesc}`);
+		msg.push(html`ou <a href="#" onClick=${handleRegisterClick}>crée ${accDesc}</a>`);
 	} else {
-		msg.push(html`if you have ${accDesc}`);
+		msg.push(html`si tu as ${accDesc}`);
 	}
 
 	return html`

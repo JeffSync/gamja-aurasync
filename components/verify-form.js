@@ -28,17 +28,17 @@ export default class RegisterForm extends Component {
 	render() {
 		return html`
 			<form onInput=${this.handleInput} onSubmit=${this.handleSubmit}>
-				<p>Your account <strong>${this.props.account}</strong> has been created, but a verification code is required to complete the registration.</p>
+				<p>Ton compte <strong>${this.props.account}</strong> a été créé, mais un code de vérification est nécessaire pour terminer l'inscription.</p>
 
 				<p>${linkify(this.props.message)}</p>
 
 				<label>
-					Verification code:<br/>
+					Code de vérification :<br/>
 					<input type="text" name="code" value=${this.state.code} required autofocus autocomplete="off"/>
 				</label>
 				<br/><br/>
 
-				<button>Verify account</button>
+				<button>Vérifier le compte</button>
 			</form>
 		`;
 	}

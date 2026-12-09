@@ -3324,35 +3324,35 @@ export default class App extends Component {
 				`;
 			}
 			dialog = html`
-				<${Dialog} title="Login to ${getServerName(activeServer, activeBouncerNetwork)}" onDismiss=${this.dismissDialog}>
+				<${Dialog} title="Connexion à ${getServerName(activeServer, activeBouncerNetwork)}" onDismiss=${this.dismissDialog}>
 					${dialogBody}
 				</>
 			`;
 			break;
 		case "register":
 			if (dialogData.loading) {
-				dialogBody = html`<p>Creating account…</p>`;
+				dialogBody = html`<p>Création du compte…</p>`;
 			} else {
 				dialogBody = html`
 					<${RegisterForm} emailRequired=${dialogData.emailRequired} onSubmit=${this.handleRegisterSubmit}/>
 				`;
 			}
 			dialog = html`
-				<${Dialog} title="Register a new ${getServerName(activeServer, activeBouncerNetwork)} account" onDismiss=${this.dismissDialog}>
+				<${Dialog} title="Créer un compte sur ${getServerName(activeServer, activeBouncerNetwork)}" onDismiss=${this.dismissDialog}>
 					${dialogBody}
 				</>
 			`;
 			break;
 		case "verify":
 			if (dialogData.loading) {
-				dialogBody = html`<p>Verifying account…</p>`;
+				dialogBody = html`<p>Vérification du compte…</p>`;
 			} else {
 				dialogBody = html`
 					<${VerifyForm} account=${dialogData.account} message=${dialogData.message} onSubmit=${this.handleVerifySubmit}/>
 				`;
 			}
 			dialog = html`
-				<${Dialog} title="Verify ${getServerName(activeServer, activeBouncerNetwork)} account" onDismiss=${this.dismissDialog}>
+				<${Dialog} title="Vérifier le compte sur ${getServerName(activeServer, activeBouncerNetwork)}" onDismiss=${this.dismissDialog}>
 					${dialogBody}
 				</>
 			`;

@@ -28,13 +28,13 @@ function KeyBindingsHelp() {
 
 	l.push(html`
 		<dt><kbd>Tab</kbd></dt>
-		<dd>Automatically complete nickname or channel</dd>
+		<dd>Compléter automatiquement un pseudo ou un salon</dd>
 	`);
 
 	if (!window.matchMedia("(pointer: none)").matches) {
 		l.push(html`
-			<dt><strong>Middle mouse click</strong></dt>
-			<dd>Close buffer</dd>
+			<dt><strong>Clic molette</strong></dt>
+			<dd>Fermer la conversation</dd>
 		`);
 	}
 
@@ -61,16 +61,17 @@ function CommandsHelp() {
 
 export default function Help() {
 	return html`
-		<h3>About</h3>
+		<h3>À propos</h3>
 		<p>
-			<strong>gamja</strong> is licensed under <a href="https://www.gnu.org/licenses/agpl-3.0.en.html" target="_blank" rel="noreferrer">AGPLv3</a>.
-			Source code is available <a href="https://codeberg.org/emersion/gamja" target="_blank" rel="noreferrer">on Codeberg</a>.
+			Le t'Chat d'AuraSync est construit sur <strong>gamja</strong>, un logiciel libre
+			distribué sous licence <a href="https://www.gnu.org/licenses/agpl-3.0.fr.html" target="_blank" rel="noreferrer">AGPL v3</a>.
+			Le code source de la version modifiée qui tourne ici est public : <a href="https://github.com/JeffSync/gamja-aurasync" target="_blank" rel="noreferrer">les sources du t'Chat</a>.
 		</p>
 
-		<h3>Key bindings</h3>
+		<h3>Raccourcis clavier</h3>
 		<${KeyBindingsHelp}/>
 
-		<h3>Commands</h3>
+		<h3>Commandes</h3>
 		<${CommandsHelp}/>
 	`;
 }
