@@ -40,6 +40,7 @@ import { marquerHistorique } from "../lib/historique.js";
 import { commandesSanction, demandeMotif } from "../lib/connexion.js";
 import { commandesParole, estMuet, peutRendreMuet, salonDeNotice } from "../lib/mutisme.js";
 import { lireAccueil } from "../lib/accueil.js";
+import { echoVersService, noticeVersConversation } from "../lib/equipe.js";
 import { RESTREINT } from "../lib/shun.js";
 import { natureMessage, compterPourToi, totalPourToi } from "../lib/pour-toi.js";
 import { contenuNotification, doitNotifier, optionsNotification, tagConversation, etatPermission, peutProposer, CLE_REFUS } from "../lib/notifications.js";
@@ -893,8 +894,8 @@ export default class App extends Component {
 		let proposer = nature.pourToi !== null && bufName !== SERVER_BUFFER && this.proposerNotifications();
 
 		// Open a new buffer if the message doesn't come from me or is a
-		// self-message
-		if ((!client.isMyNick(msg.prefix.name) || client.isMyNick(bufName)) && (msg.command !== "PART" && msg.command !== "QUIT" && msg.command !== irc.RPL_MONONLINE && msg.command !== irc.RPL_MONOFFLINE)) {
+		// self-message, or is the echo of my message to a service (D-084)
+		if ((!client.isMyNick(msg.prefix.name) || client.isMyNick(bufName) || msg.echoService) && (msg.command !== "PART" && msg.command !== "QUIT" && msg.command !== irc.RPL_MONONLINE && msg.command !== irc.RPL_MONOFFLINE)) {
 			this.createBuffer(serverID, bufName);
 		}
 
@@ -1070,7 +1071,7 @@ export default class App extends Component {
 			this.setServerState(serverID, { status: client.status });
 			switch (client.status) {
 			case Client.Status.DISCONNECTED:
-				this.setServerState(serverID, { account: null });
+				this.setServerState(serverID, { account: null, oper: false });
 				this.setState((state) => {
 					let buffers = new Map(state.buffers);
 					state.buffers.forEach((buf) => {
@@ -1229,6 +1230,21 @@ export default class App extends Component {
 					msg.accueil = accueil;
 					return [accueil.salon];
 				}
+			}
+			// D-084 : la notice d'un service, pour une connexion +o, va dans
+			// la conversation du service, qu'elle ouvre. Pour un utilisateur,
+			// rien ne change : l'onglet masque, sauf conversation existante.
+			if (!chatHistoryBatch && noticeVersConversation(msg, {
+				estMoi: (n) => client.isMyNick(n),
+				oper: this.state.servers.get(serverID).oper,
+			})) {
+				openNewBuffer = true;
+				target = msg.prefix.name;
+			}
+			// D-084 : l'echo de son message a un service ouvre sa conversation.
+			// Le serveur ne l'envoie que si le mur a laisse passer (531 sinon).
+			if (!chatHistoryBatch && echoVersService(msg, (n) => client.isMyNick(n))) {
+				msg.echoService = true;
 			}
 			if (!openNewBuffer && !State.getBuffer(this.state, { server: serverID, name: target })) {
 				target = SERVER_BUFFER;
@@ -3416,9 +3432,12 @@ export default class App extends Component {
 				}
 			}
 			let lue = this.state.fiches.get(this.state.nickMenu.nick.toLowerCase());
+			let serveurFiche = mBuf ? this.state.servers.get(mBuf.server) : null;
 			let etatFiche = {
 				fiche: lue ? lue.card : null,
 				erreur: this.state.nickMenu.erreur,
+				// D-084 : le message prive a un service, pour une connexion +o
+				oper: Boolean(serveurFiche && serveurFiche.oper),
 			};
 			nickMenu = html`
 				<${NickMenu}

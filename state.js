@@ -2,6 +2,7 @@ import * as irc from "./lib/irc.js";
 import Client from "./lib/client.js";
 import { createContext } from "./lib/index.js";
 import { placerAccueil } from "./lib/accueil.js";
+import { operApres } from "./lib/equipe.js";
 import { appliquerMode, unirVerrous } from "./lib/reglages.js";
 
 export const SERVER_BUFFER = "*";
@@ -356,6 +357,7 @@ export const State = {
 			cm: irc.CaseMapping.RFC1459,
 			users: new irc.CaseMapMap(null, irc.CaseMapping.RFC1459),
 			account: null,
+			oper: false, // +o de sa propre connexion (D-084)
 			supportsSASLPlain: false,
 			supportsAccountRegistration: false,
 			reliableUserAccounts: false,
@@ -483,6 +485,14 @@ export const State = {
 				supportsSASLPlain: client.supportsSASL("PLAIN"),
 				supportsAccountRegistration: client.caps.enabled.has("draft/account-registration"),
 				isBouncer: client.caps.enabled.has("soju.im/bouncer-networks"),
+			});
+		case irc.RPL_WELCOME:
+		case irc.RPL_YOUREOPER:
+		case irc.RPL_UMODEIS:
+			// D-084 : le +o de sa connexion, le predicat du mur des services
+			return updateServer((server) => {
+				let oper = operApres(server.oper === true, msg, (n) => client.isMyNick(n));
+				return oper === server.oper ? undefined : { oper };
 			});
 		case irc.RPL_LOGGEDIN:
 			return updateServer({ account: msg.params[2] });
@@ -687,7 +697,11 @@ export const State = {
 			target = msg.params[0];
 
 			if (!client.isChannel(target)) {
-				return; // TODO: handle user mode changes too
+				// D-084 : son propre +o ; le MODE d'un autre pseudo n'y touche pas
+				return updateServer((server) => {
+					let oper = operApres(server.oper === true, msg, (n) => client.isMyNick(n));
+					return oper === server.oper ? undefined : { oper };
+				});
 			}
 
 			let membershipModes = client.isupport.membershipModes();
