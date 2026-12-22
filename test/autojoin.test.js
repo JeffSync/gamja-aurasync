@@ -1,5 +1,6 @@
 /*
- * Tests de lib/autojoin.js : salons rejoints a la connexion (D-065).
+ * Tests de lib/autojoin.js : salons rejoints a la connexion (D-065) et
+ * apres une coupure (D-086 point 3).
  */
 
 import { test } from "node:test";
@@ -12,6 +13,7 @@ import {
 	takeOneShot,
 	connectAutojoin,
 	buffersToRestore,
+	autojoinAfterDisconnect,
 } from "../lib/autojoin.js";
 
 function memoire(valeurs = {}) {
@@ -86,4 +88,46 @@ test("app.js : l'autojoin du compte gagne, ?channels= et #salon ignores", () => 
 	assert.match(src, /\(buffersToRestore\)\n\t\tconnectParams\.autojoin = autojoin;\n/);
 	assert.match(src, /buffersToRestore\(this\.bufferStore\.list\(client\.params\)/);
 	assert.match(src, /takeOneShot\(\(\) => window\.localStorage\)/);
+});
+
+/* L'etat des tampons a l'instant de la coupure : serveur 1, sa session. */
+const COUPURE = [
+	{ server: 1, name: "*", type: "server", joined: false },
+	{ server: 1, name: "#AuraSync", type: "channel", joined: true },
+	{ server: 1, name: "#banc", type: "channel", joined: false }, // expulse(e) par KICK
+	{ server: 1, name: "Kahen", type: "nick", joined: false },
+	{ server: 1, name: "#addictions", type: "channel", joined: true }, // cle a usage unique
+	{ server: 2, name: "#autre", type: "channel", joined: true }, // autre serveur
+];
+
+test("coupure : les salons rejoints a cet instant, sur ce serveur seulement", () => {
+	// #aide, quitte par /part, n'a plus de tampon ; #banc n'est plus rejoint
+	assert.deepEqual(autojoinAfterDisconnect([], COUPURE, 1), ["#AuraSync", "#addictions"]);
+	assert.deepEqual(autojoinAfterDisconnect([], COUPURE.values(), 1), ["#AuraSync", "#addictions"], "un iterable suffit");
+	assert.deepEqual(autojoinAfterDisconnect([], [], 1), []);
+});
+
+test("coupure : une tentative echouee avant le 001 n'efface pas la liste", () => {
+	let premiere = autojoinAfterDisconnect([], COUPURE, 1);
+	// A la tentative echouee, plus aucun salon n'est rejoint
+	let eteints = COUPURE.map((b) => ({ ...b, joined: false }));
+	assert.deepEqual(autojoinAfterDisconnect(premiere, eteints, 1), ["#AuraSync", "#addictions"]);
+	// Coupure avant le premier 001 : l'autojoin du config.json attend encore
+	assert.deepEqual(autojoinAfterDisconnect(["#AuraSync", "#aide"], [], 1), ["#AuraSync", "#aide"]);
+});
+
+test("coupure : sans doublon, casse ASCII des noms de salon", () => {
+	let tampons = [{ server: 1, name: "#aurasync", type: "channel", joined: true }];
+	assert.deepEqual(autojoinAfterDisconnect(["#AuraSync"], tampons, 1), ["#AuraSync"]);
+	let attente = ["#AuraSync"];
+	autojoinAfterDisconnect(attente, COUPURE, 1);
+	assert.deepEqual(attente, ["#AuraSync"], "la liste recue n'est pas modifiee");
+});
+
+test("app.js : la coupure range les salons rejoints avant de les eteindre", () => {
+	let src = readFileSync(new URL("../components/app.js", import.meta.url), "utf8");
+	let coupure = src.slice(src.indexOf("case Client.Status.DISCONNECTED:"), src.indexOf("case Client.Status.REGISTERED:"));
+	let range = coupure.indexOf("client.params.autojoin = autojoinAfterDisconnect(client.params.autojoin, state.buffers.values(), serverID);");
+	assert.ok(range > 0, "autojoin non range a la coupure");
+	assert.ok(range < coupure.indexOf("joined: false"), "range apres l'extinction des salons");
 });

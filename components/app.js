@@ -32,7 +32,7 @@ import { appliquerListe, commandeAjout, commandesRetrait, lireEntree, listesALir
 import ChannelList from "./channel-list.js";
 import { translateError, displayError, isRefusal, refusReglageReserve } from "../lib/irc-errors.js";
 import { isSelfKick, nextBuffer, kickBanner } from "../lib/kick.js";
-import { configAutojoin, connectAutojoin, takeOneShot, buffersToRestore } from "../lib/autojoin.js";
+import { configAutojoin, connectAutojoin, takeOneShot, buffersToRestore, autojoinAfterDisconnect } from "../lib/autojoin.js";
 import { createSelection } from "../lib/selection.js";
 import { channelDisplay, setCatalogue, salonSensible, verrousCatalogue } from "./aurasync-channels.js";
 import { expulsionAuto, cleSalon, noterExpulsion, oublierExpulsion, refusApresExpulsion } from "../lib/sanction-auto.js";
@@ -1073,6 +1073,9 @@ export default class App extends Component {
 			case Client.Status.DISCONNECTED:
 				this.setServerState(serverID, { account: null, oper: false });
 				this.setState((state) => {
+					// Avant d'eteindre les salons : ceux ou la session etait,
+					// rejoints au 001 de la reconnexion (D-086 point 3)
+					client.params.autojoin = autojoinAfterDisconnect(client.params.autojoin, state.buffers.values(), serverID);
 					let buffers = new Map(state.buffers);
 					state.buffers.forEach((buf) => {
 						if (buf.server !== serverID) {
