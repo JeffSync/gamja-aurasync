@@ -189,6 +189,19 @@ function getLatestReceipt(bufferStore, server, type) {
 	return last;
 }
 
+/*
+ * Le nom d'un salon ou d'une personne dans l'adresse de la page. Le navigateur
+ * rend location.hash encode (« #équipe » -> « #%C3%A9quipe ») : on ecrit donc
+ * la forme encodee, la meme qu'il rendra, et on decode a la lecture.
+ */
+function decoderNom(nom) {
+	try {
+		return decodeURIComponent(nom);
+	} catch {
+		return nom; // « % » mal forme : aucun salon ne portera ce nom
+	}
+}
+
 function parseWindowHash(loc) {
 	if (loc.startsWith("#/")) {
 		loc = loc.substring(1);
@@ -207,7 +220,7 @@ function parseWindowHash(loc) {
 	if (loc.startsWith("/")) {
 		loc = loc.substring(1);
 	}
-	entity = loc;
+	entity = decoderNom(loc);
 
 	return { host, entity };
 }
@@ -836,7 +849,7 @@ export default class App extends Component {
 					loc += "/";
 				}
 			} else {
-				loc += "/" + buf.name;
+				loc += "/" + encodeURI(buf.name);
 			}
 		}
 
@@ -1098,6 +1111,7 @@ export default class App extends Component {
 				this.setState({ connectForm: false });
 				// « Connexion perdue… », ou le geste refuse pendant la coupure
 				this.dismissError();
+				this.selection.reprendre();
 				break;
 			}
 		});
@@ -1492,11 +1506,7 @@ export default class App extends Component {
 				// messages sent right after connection registration
 				client.ping().then(() => this.openURL(url), () => {});
 			} else if (this.initialRoute && serverHost === (this.initialRoute.host || "")) {
-				this.initialRoute = null;
-
-				// Roundtrip to ensure we've seen any server-initiated JOIN
-				// messages sent right after connection registration
-				client.ping().then(() => this.handleWindowHashChange(), () => {});
+				this.suivreRouteInitiale(client);
 			}
 			break;
 		case "JOIN":
@@ -2965,6 +2975,23 @@ export default class App extends Component {
 				client.send({ command: "PING", params: ["gamja"] });
 			}
 		}
+	}
+
+	/*
+	 * Le salon demande par l'adresse a l'ouverture de la page. Un aller-retour
+	 * d'abord : les JOIN de la connexion sont alors tous arrives. initialRoute
+	 * reste jusque-la, sinon le premier salon affiche (switchBuffer) ecraserait
+	 * l'adresse demandee.
+	 */
+	suivreRouteInitiale(client) {
+		return client.ping().then(() => {
+			this.initialRoute = null;
+			this.handleWindowHashChange();
+			// Salon introuvable : l'adresse redevient celle du salon affiche
+			if (window.location.hash !== this.computeWindowHash()) {
+				this.updateWindowHash();
+			}
+		}, () => {});
 	}
 
 	handleWindowHashChange() {

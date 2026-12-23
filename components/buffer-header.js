@@ -71,41 +71,36 @@ export default function BufferHeader(props) {
 		if (props.buffer.topic) {
 			description = linkify(stripANSI(props.buffer.topic), props.onChannelClick);
 		}
-		if (props.buffer.joined) {
-			if (props.canPart) {
-				// D-066, note du 8 novembre au soir : une croix, a la place
-				// de « Partir » ; meme geste (la selection suit, D-065)
-				let quitter = `Quitter ${channelDisplay(props.buffer.name)}`;
-				actions.push(html`
-					<button
-						key="part"
-						class="danger hdr-quitter"
-						onClick=${props.onClose}
-						aria-label=${quitter}
-						title=${quitter}
-					>
-						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
-							stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
-							<path d="M6.5 6.5l11 11"/><path d="M17.5 6.5l-11 11"/>
-						</svg>
-					</button>
-				`);
-			}
-		} else {
-			if (fullyConnected) {
-				actions.push(html`
-					<button
-						key="join"
-						onClick=${props.onJoin}
-					>Rejoindre</button>
-				`);
-			}
+		// Connecte(e), mais hors du salon : JOIN refuse, ou pas encore
+		// arrive juste apres une coupure
+		let dehors = fullyConnected && !props.buffer.joined;
+		if (dehors) {
+			actions.push(html`
+				<button
+					key="join"
+					class="hdr-rejoindre"
+					onClick=${props.onJoin}
+				>Rejoindre</button>
+			`);
+		}
+		if (props.canPart || dehors) {
+			// D-066, note du 8 novembre au soir : une croix, a la place
+			// de « Partir » ; meme geste (la selection suit, D-065), et la
+			// meme croix pendant une coupure
+			let quitter = `Quitter ${channelDisplay(props.buffer.name)}`;
 			actions.push(html`
 				<button
 					key="part"
-					class="danger"
+					class="danger hdr-quitter"
 					onClick=${props.onClose}
-				>Fermer</button>
+					aria-label=${quitter}
+					title=${quitter}
+				>
+					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+						stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+						<path d="M6.5 6.5l11 11"/><path d="M17.5 6.5l-11 11"/>
+					</svg>
+				</button>
 			`);
 		}
 		break;

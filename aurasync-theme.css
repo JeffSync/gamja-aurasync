@@ -1147,9 +1147,17 @@ button:active {
 
 	#buffer-list .chan-groups,
 	#buffer-list #chan-browse,
-	#buffer-list #aurasync-logo,
 	#buffer-list .notif-entree {
 		display: none;
+	}
+	/* Masque sans « display: none » : le navigateur ne charge l'image d'un
+	   element qu'a son affichage, et un menu ouvert pour la premiere fois
+	   pendant une coupure restait sans logo. */
+	#buffer-list:not(.expand) #aurasync-logo {
+		visibility: hidden;
+		height: 0;
+		margin: 0;
+		border-width: 0;
 	}
 	#buffer-list {
 		width: 0;
@@ -1177,7 +1185,6 @@ button:active {
 		display: flex;
 	}
 	#buffer-list.expand #aurasync-logo {
-		display: block;
 		height: 54px;
 		margin: 8px 10px 6px;
 		background-size: auto 42px, auto, auto;
@@ -2525,6 +2532,9 @@ ul.switcher-list li a.selected {
 		position: relative;
 		z-index: 1;
 		margin-right: 14px;
+	}
+	#buffer-header:has(.hdr-rejoindre) .description {
+		padding-right: 168px;
 	}
 }
 .hdr-quitter svg {

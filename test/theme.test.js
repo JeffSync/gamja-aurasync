@@ -358,7 +358,7 @@ test("entree « Notifications » et proposition : lisibles, sans rose, cachees a
 	let bloc = THEME.slice(THEME.indexOf("/* ── Notifications (D-066"), THEME.indexOf("/* ── Message d'erreur flottant"));
 	assert.doesNotMatch(bloc, /pour-toi|f472b6|244, 114, 182/);
 	// En mobile, l'entree suit le tiroir des salons
-	assert.match(THEME, /#buffer-list #aurasync-logo,\s*#buffer-list \.notif-entree \{\s*display: none;/);
+	assert.match(THEME, /#buffer-list #chan-browse,\s*#buffer-list \.notif-entree \{\s*display: none;/);
 	assert.match(THEME, /#buffer-list\.expand \.notif-entree \{\s*display: flex;/);
 });
 
