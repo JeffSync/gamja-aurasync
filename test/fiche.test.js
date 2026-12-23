@@ -707,7 +707,8 @@ test("genre rendu : après le titre, ♂ et ♀ en texte, Aura en silhouette, no
 });
 
 test("genre : même dessin, mêmes couleurs, même mouvement réduit que le site", { skip: sansDepot }, () => {
-	let site = readFileSync(SYMBOLE_SITE, "utf8");
+	/* A plat : les retours a la ligne du formatage du site ne comptent pas */
+	let site = readFileSync(SYMBOLE_SITE, "utf8").replace(/\s+/g, " ");
 	assert.ok(site.includes(SILHOUETTE_AURA.trace), "le tracé de la silhouette");
 	for (let c of SILHOUETTE_AURA.degrade) {
 		assert.ok(site.includes(c), "dégradé : " + c);

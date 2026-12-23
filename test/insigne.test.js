@@ -121,7 +121,7 @@ test("insigne : libellés de roles.ts et teintes du profil du site", { skip: abs
 	// emblemTint de la carte de profil : texte 300 de Tailwind
 	// D-073 : la carte de profil est un composant, partagé avec l'aperçu
 	let page = readFileSync(path.join(WEB, "lib/components/CarteProfil.svelte"), "utf8");
-	let tint = /emblemTint = \(\{([^}]*)\}/.exec(page)[1];
+	let tint = /emblemTint =\s*\(?\s*\{([^}]*)\}/.exec(page)[1];
 	let tailwind300 = { cyan: "#67e8f9", violet: "#c4b5fd", amber: "#fcd34d", emerald: "#6ee7b7" };
 	let teintes = Object.fromEntries([...tint.matchAll(/(\w+): 'text-(\w+)-300'/g)].map((m) => [m[1], tailwind300[m[2]]]));
 	assert.deepEqual(TEINTES, teintes);
@@ -144,7 +144,7 @@ test("insigne : rôle inconnu ou « user » sans insigne ; valeurs « {stroke * 
 
 const THEME = readFileSync(new URL("../aurasync-theme.css", import.meta.url), "utf8");
 
-/* Les declarations d'une regle CSS, valeurs normalisees (var(--color-x) du site resolues). */
+/* Les declarations d'une regle CSS, valeurs normalisees (var(--color-x) du site resolues, « .5 » lu 0.5, guillemets simples). */
 function declarations(css, selecteur, couleurs = {}) {
 	let i = css.indexOf("\n" + selecteur + " {");
 	assert.ok(i >= 0, "règle introuvable : " + selecteur);
@@ -155,7 +155,7 @@ function declarations(css, selecteur, couleurs = {}) {
 		if (k < 0) {
 			continue;
 		}
-		let v = decl.slice(k + 1).trim().replace(/var\((--color-[\w-]+)\)/g, (m, nom) => couleurs[nom] || m).replace(/\s+/g, " ");
+		let v = decl.slice(k + 1).trim().replace(/var\((--color-[\w-]+)\)/g, (m, nom) => couleurs[nom] || m).replace(/\s+/g, " ").replace(/"/g, "'").replace(/(?<!\d)\.(?=\d)/g, "0.");
 		d[decl.slice(0, k).trim()] = v;
 	}
 	return d;
