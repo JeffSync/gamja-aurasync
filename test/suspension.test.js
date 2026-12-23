@@ -49,14 +49,14 @@ test("le motif du GLINE donne la même phrase que l'écran de config.json", asyn
 
 test("seul un 403 « suspended » ferme le t'Chat", () => {
 	assert.deepEqual(refusSuspension(403, { error: "suspended", expiresAt: null }), {
-		suspendu: { message: messageSuspension(null) },
+		fin: { titre: "Compte suspendu", message: messageSuspension(null), bouton: null },
 	});
 	assert.deepEqual(refusSuspension(403, { error: "suspended", expiresAt: null, banned: true }), {
-		suspendu: { message: "Ton compte est banni. Tu ne peux plus accéder au t'Chat." },
+		fin: { titre: "Compte banni", message: "Ton compte est banni. Tu ne peux plus accéder au t'Chat.", bouton: null },
 	});
 	// Seul true compte : une API ancienne, sans le champ, garde « suspendu »
 	assert.deepEqual(refusSuspension(403, { error: "suspended", expiresAt: null, banned: "oui" }), {
-		suspendu: { message: messageSuspension(null) },
+		fin: { titre: "Compte suspendu", message: messageSuspension(null), bouton: null },
 	});
 	assert.equal(refusSuspension(403, { error: "autre" }), null);
 	assert.equal(refusSuspension(403, null), null);
@@ -91,7 +91,7 @@ test("suspendu(e) : écran de fermeture, aucune connexion, même avec des identi
 	let { app, connexions } = faux();
 	await App.prototype.handleConfig.call(app, { server: {}, ...refusSuspension(403, { error: "suspended", expiresAt: null }) });
 	assert.deepEqual(connexions, []);
-	assert.deepEqual(app.state.suspendu, { message: messageSuspension(null) });
+	assert.deepEqual(app.state.fin, { titre: "Compte suspendu", message: messageSuspension(null), bouton: null });
 	assert.equal(app.state.connectForm, false);
 	stockage.clear();
 });
@@ -112,7 +112,7 @@ test("témoin : config.json livre des identifiants, le t'Chat se connecte avec e
 	await App.prototype.handleConfig.call(app, structuredClone(CONFIG_OK));
 	assert.equal(connexions.length, 1);
 	assert.deepEqual(connexions[0].saslPlain, { username: "Jeff", password: "frais" });
-	assert.equal(app.state.suspendu, undefined);
+	assert.equal(app.state.fin, undefined);
 	stockage.clear();
 
 	let sansStock = faux();

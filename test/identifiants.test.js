@@ -72,7 +72,7 @@ beforeEach(() => {
 	mock.method(console, "log", () => {});
 	mock.method(console, "info", () => {});
 	mock.method(console, "error", () => {});
-	mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+	mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"] });
 });
 afterEach(() => {
 	mock.timers.reset();
@@ -80,7 +80,7 @@ afterEach(() => {
 });
 
 const { default: Client } = await import("../lib/client.js");
-const { lireIdentifiants, relireConfig, SESSION_TERMINEE } = await import("../lib/identifiants.js");
+const { lireIdentifiants, relireConfig, FIN_SESSION, DELAI_RELECTURE } = await import("../lib/identifiants.js");
 
 const attendre = async () => {
 	for (let i = 0; i < 5; i++) {
@@ -105,11 +105,11 @@ function nouveauClient(relectures) {
 	let client = new Client({
 		url: "/socket", nick: "Kahen", username: "Kahen", realname: "Kahen",
 		saslPlain: { username: "Kahen", password: "mdp-de-la-page" },
-		relireIdentifiants: relectures ? async () => relectures[appels++] ?? null : undefined,
+		relireIdentifiants: relectures ? async () => relectures[appels++] : undefined,
 	});
-	let journal = { fins: [], suspendu: [], appels: () => appels };
+	let journal = { fins: [], erreurs: [], appels: () => appels };
 	client.addEventListener("fin", (e) => journal.fins.push(e.detail));
-	client.addEventListener("suspendu", (e) => journal.suspendu.push(e.detail));
+	client.addEventListener("error", (e) => journal.erreurs.push(e.detail.message));
 	return { client, journal };
 }
 
@@ -131,8 +131,10 @@ test("reconnexion après une coupure : config.json relu, le SASL porte le mot de
 	assert.equal(client.params.saslPlain.password, "mdp-frais");
 });
 
-test("config.json injoignable à la reconnexion : on garde les identifiants, on se reconnecte", async () => {
-	let { journal } = nouveauClient([null]);
+const PERDUE = "Connexion perdue, reconnexion…";
+
+test("config.json en panne à la reconnexion : ni connexion ni écran de fin, la bannière, puis une relecture au calendrier", async () => {
+	let { client, journal } = nouveauClient([{ panne: true }, { panne: true }, { saslPlain: { username: "Kahen", password: "mdp-frais" } }]);
 	let ws1 = FakeWebSocket.derniere;
 	jusquAuSasl(ws1);
 	accueil(ws1);
@@ -141,14 +143,72 @@ test("config.json injoignable à la reconnexion : on garde les identifiants, on 
 	mock.timers.tick(10 * 1000);
 	await attendre();
 	assert.equal(journal.appels(), 1);
+	mock.timers.tick(30 * 1000 - 1);
+	await attendre();
+	assert.equal(journal.appels(), 1, "30 s avant la deuxième");
+	mock.timers.tick(1);
+	await attendre();
+	assert.equal(journal.appels(), 2);
+	assert.equal(FakeWebSocket.toutes.length, 1, "jamais de connexion avec le mot de passe périmé");
+	assert.deepEqual(journal.erreurs, [PERDUE, PERDUE, PERDUE], "la bannière revient à chaque échec");
+	assert.deepEqual(journal.fins, []);
+	assert.equal(client.status, Client.Status.DISCONNECTED);
+	mock.timers.tick(60 * 1000);
+	await attendre();
+	let ws2 = FakeWebSocket.derniere;
+	jusquAuSasl(ws2);
+	assert.equal(ws2.motDePasse(), "mdp-frais");
+});
+
+test("904, puis la relecture en panne : la relecture unique n'est pas consommée", async () => {
+	let { journal } = nouveauClient([{ panne: true }, { saslPlain: { username: "Kahen", password: "mdp-frais" } }]);
+	let ws1 = FakeWebSocket.derniere;
+	jusquAuSasl(ws1);
+	ws1.recevoir(":irc.aurasync.fr 904 Kahen :SASL authentication failed");
+	await attendre();
+	assert.equal(journal.appels(), 1, "tout de suite après le 904");
+	assert.equal(FakeWebSocket.toutes.length, 1);
+	assert.deepEqual(journal.erreurs, [PERDUE], "la bannière, dès que ça dure");
+	mock.timers.tick(10 * 1000);
+	await attendre();
 	let ws2 = FakeWebSocket.derniere;
 	assert.notEqual(ws2, ws1);
 	jusquAuSasl(ws2);
-	assert.equal(ws2.motDePasse(), "mdp-de-la-page");
+	assert.equal(ws2.motDePasse(), "mdp-frais");
+	accueil(ws2);
+	await attendre();
+	assert.deepEqual(journal.fins, []);
 });
 
+test("réseau revenu pendant une relecture : seule la dernière compte (elle a remplacé le mot de passe de l'autre)", async () => {
+	let liberer = [];
+	let client = new Client({
+		url: "/socket", nick: "Kahen", username: "Kahen", realname: "Kahen",
+		saslPlain: { username: "Kahen", password: "mdp-de-la-page" },
+		relireIdentifiants: () => new Promise((resolve) => liberer.push(resolve)),
+	});
+	let ws1 = FakeWebSocket.derniere;
+	jusquAuSasl(ws1);
+	accueil(ws1);
+	await attendre();
+	ws1.fermer(1006);
+	mock.timers.tick(10 * 1000);
+	client.handleOnline();
+	assert.equal(liberer.length, 2);
+	liberer[0]({ saslPlain: { username: "Kahen", password: "remplace" } });
+	await attendre();
+	assert.equal(FakeWebSocket.toutes.length, 1);
+	liberer[1]({ saslPlain: { username: "Kahen", password: "dernier" } });
+	await attendre();
+	assert.equal(FakeWebSocket.toutes.length, 2);
+	jusquAuSasl(FakeWebSocket.derniere);
+	assert.equal(FakeWebSocket.derniere.motDePasse(), "dernier");
+});
+
+const SUSPENDU = { titre: "Compte suspendu", message: "Ton compte est suspendu.", bouton: null };
+
 test("compte suspendu entre-temps : écran de suspension, aucune reconnexion", async () => {
-	let { client, journal } = nouveauClient([{ suspendu: { message: "Ton compte est suspendu." } }]);
+	let { client, journal } = nouveauClient([{ fin: SUSPENDU }]);
 	let ws1 = FakeWebSocket.derniere;
 	jusquAuSasl(ws1);
 	accueil(ws1);
@@ -156,7 +216,7 @@ test("compte suspendu entre-temps : écran de suspension, aucune reconnexion", a
 	ws1.fermer(1006);
 	mock.timers.tick(10 * 1000);
 	await attendre();
-	assert.deepEqual(journal.suspendu, [{ message: "Ton compte est suspendu." }]);
+	assert.deepEqual(journal.fins, [SUSPENDU]);
 	assert.equal(FakeWebSocket.derniere, ws1, "aucune nouvelle connexion");
 	assert.equal(client.autoReconnect, false);
 	mock.timers.tick(15 * 60 * 1000);
@@ -165,7 +225,7 @@ test("compte suspendu entre-temps : écran de suspension, aucune reconnexion", a
 });
 
 test("session du site terminée : écran de fin, aucune reconnexion", async () => {
-	let { journal } = nouveauClient([{ sansSession: true }]);
+	let { journal } = nouveauClient([{ fin: FIN_SESSION }]);
 	let ws1 = FakeWebSocket.derniere;
 	jusquAuSasl(ws1);
 	accueil(ws1);
@@ -173,9 +233,7 @@ test("session du site terminée : écran de fin, aucune reconnexion", async () =
 	ws1.fermer(1006);
 	mock.timers.tick(10 * 1000);
 	await attendre();
-	assert.equal(journal.fins.length, 1);
-	assert.equal(journal.fins[0].message, SESSION_TERMINEE);
-	assert.equal(journal.fins[0].reconnecter, false);
+	assert.deepEqual(journal.fins, [FIN_SESSION]);
 	assert.equal(FakeWebSocket.toutes.length, 1);
 });
 
@@ -234,6 +292,7 @@ test("après un 903, un nouveau 904 a droit à sa relecture", async () => {
 	jusquAuSasl(ws2);
 	accueil(ws2);
 	await attendre();
+	mock.timers.tick(60 * 1000); // hors de la limite de 3 connexions en 66 s
 	ws2.fermer(1006);
 	mock.timers.tick(10 * 1000);
 	await attendre();
@@ -274,28 +333,67 @@ test("page quittée pendant la relecture : aucune reconnexion", async () => {
 	assert.equal(FakeWebSocket.toutes.length, 1);
 });
 
-test("lireIdentifiants : les quatre réponses", () => {
+test("lireIdentifiants : une réponse, ou une panne", () => {
 	assert.deepEqual(
 		lireIdentifiants(200, { server: { saslPlain: { username: "Kahen", password: "p" } } }),
 		{ saslPlain: { username: "Kahen", password: "p" } },
 	);
-	assert.deepEqual(lireIdentifiants(200, { server: { url: "/socket" } }), { sansSession: true });
-	assert.equal(lireIdentifiants(403, { error: "suspended", expiresAt: null }).suspendu.message.startsWith("Ton compte est suspendu"), true);
-	assert.equal(lireIdentifiants(500, null), null);
-	assert.equal(lireIdentifiants(429, { error: "rate_limited" }), null);
-	assert.equal(lireIdentifiants(403, { error: "autre" }), null);
+	assert.deepEqual(lireIdentifiants(200, { server: { url: "/socket" } }), { sansIdentifiants: true });
+	assert.equal(lireIdentifiants(403, { error: "suspended", expiresAt: null }).fin.titre, "Compte suspendu");
+	let pannes = [[500, null], [502, null], [503, {}], [429, { error: "rate_limited" }], [403, { error: "autre" }], [404, null], [200, null]];
+	for (let [statut, corps] of pannes) {
+		assert.deepEqual(lireIdentifiants(statut, corps), { panne: true }, `${statut} ${JSON.stringify(corps)}`);
+	}
 });
 
-test("relireConfig : sans cache, et une panne rend null", async () => {
-	let vu = null;
-	let r = await relireConfig(async (url, options) => {
-		vu = { url, options };
-		return { status: 200, json: async () => ({ server: { saslPlain: { username: "K", password: "p" } } }) };
+/* Un site : { chemin: reponse ou fonction } ; note les demandes. */
+function site(reponses) {
+	let vus = [];
+	let chercher = async (url, options) => {
+		vus.push({ url, options });
+		let r = reponses[url];
+		if (typeof r === "function") {
+			return r(options);
+		}
+		return { status: r[0], json: async () => r[1] };
+	};
+	return { chercher, vus };
+}
+const SANS = [200, { server: { url: "/socket" } }];
+
+test("relireConfig : sans cache ; requête rejetée ou corps illisible, une panne", async () => {
+	let ok = site({ "./config.json": [200, { server: { saslPlain: { username: "K", password: "p" } } }] });
+	assert.deepEqual(await relireConfig(ok.chercher), { saslPlain: { username: "K", password: "p" } });
+	assert.equal(ok.vus.length, 1);
+	assert.equal(ok.vus[0].options.cache, "no-store");
+	assert.equal(ok.vus[0].options.credentials, "same-origin");
+	let rejet = () => Promise.reject(new TypeError("Failed to fetch"));
+	assert.deepEqual(await relireConfig(site({ "./config.json": rejet }).chercher), { panne: true });
+	let html = () => ({ status: 200, json: () => Promise.reject(new SyntaxError("Unexpected token <")) });
+	assert.deepEqual(await relireConfig(site({ "./config.json": html }).chercher), { panne: true });
+});
+
+test("relireConfig, 200 sans identifiants : la session a pris fin seulement si /api/auth/me dit 401", async () => {
+	let finie = site({ "./config.json": SANS, "/api/auth/me": [401, {}] });
+	assert.deepEqual(await relireConfig(finie.chercher), { fin: FIN_SESSION });
+	for (let r of [[200, { pseudo: "Kahen" }], [502, null], [429, null], () => Promise.reject(new TypeError("Failed to fetch"))]) {
+		assert.deepEqual(await relireConfig(site({ "./config.json": SANS, "/api/auth/me": r }).chercher), { panne: true }, String(r));
+	}
+});
+
+test("relireConfig : une réponse qui ne vient jamais est une panne au bout du délai", async () => {
+	let muet = (options) => new Promise((_, reject) => {
+		options.signal.addEventListener("abort", () => reject(options.signal.reason));
 	});
-	assert.deepEqual(r, { saslPlain: { username: "K", password: "p" } });
-	assert.equal(vu.url, "./config.json");
-	assert.equal(vu.options.cache, "no-store");
-	assert.equal(await relireConfig(async () => {
-		throw new Error("réseau"); 
-	}), null);
+	let lu = null;
+	relireConfig(site({ "./config.json": muet }).chercher).then((r) => {
+		lu = r;
+	});
+	await attendre();
+	mock.timers.tick(DELAI_RELECTURE - 1);
+	await attendre();
+	assert.equal(lu, null);
+	mock.timers.tick(1);
+	await attendre();
+	assert.deepEqual(lu, { panne: true });
 });

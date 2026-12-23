@@ -65,13 +65,6 @@ body {
 	font-family: monospace;
 }
 
-noscript {
-	display: block;
-	margin: 0 auto;
-	max-width: 600px;
-	grid-column-start: 2;
-}
-
 button {
 	background: var(--button-background);
 	transition: background 0.25s linear;
@@ -98,7 +91,7 @@ button.danger:hover {
 	background: var(--danger-button-background-hover);
 }
 
-#buffer, #connect {
+#buffer {
 	color: var(--main-color);
 	background: var(--main-background);
 	width: 100%;
@@ -389,19 +382,6 @@ button.danger:hover {
 	display: none;
 }
 
-#connect {
-	position: absolute;
-	top: 0;
-	left: 0;
-	height: 100%;
-}
-#connect form {
-	margin: 0 auto;
-	max-width: 350px;
-	padding: 10px;
-	box-sizing: border-box;
-}
-
 form input[type="text"],
 form input[type="username"],
 form input[type="password"],
@@ -564,10 +544,6 @@ details summary[role="button"] {
 	color: inherit;
 	font-size: inherit;
 	padding: 0;
-}
-
-.error-text {
-	color: red;
 }
 
 .dialog {
@@ -742,10 +718,6 @@ ul.switcher-list .server {
 
 	#error-msg a {
 		color: black;
-	}
-
-	.error-text {
-		color: #efa3aa;
 	}
 
 	#buffer .nick-8 {

@@ -17,6 +17,7 @@ import SwitcherForm from "./switcher-form.js";
 import Composer from "./composer.js";
 import ScrollManager from "./scroll-manager.js";
 import Dialog from "./dialog.js";
+import Ecran from "./ecran.js";
 import MotifForm, { titreMotif } from "./motif-form.js";
 import { html, Component, createRef } from "../lib/index.js";
 import { strip as stripANSI } from "../lib/ansi.js";
@@ -30,14 +31,14 @@ import {
 } from "../lib/salon-reglages.js";
 import { appliquerListe, commandeAjout, commandesRetrait, lireEntree, listesALire } from "../lib/listes.js";
 import ChannelList from "./channel-list.js";
-import { translateError, displayError, isRefusal, refusReglageReserve } from "../lib/irc-errors.js";
+import { translateError, displayError, isRefusal, refusReglageReserve, ENVOI_IMPOSSIBLE } from "../lib/irc-errors.js";
 import { isSelfKick, nextBuffer, kickBanner } from "../lib/kick.js";
 import { configAutojoin, connectAutojoin, takeOneShot, buffersToRestore, autojoinAfterDisconnect } from "../lib/autojoin.js";
 import { createSelection } from "../lib/selection.js";
 import { channelDisplay, setCatalogue, salonSensible, verrousCatalogue } from "./aurasync-channels.js";
 import { expulsionAuto, cleSalon, noterExpulsion, oublierExpulsion, refusApresExpulsion } from "../lib/sanction-auto.js";
 import { marquerHistorique } from "../lib/historique.js";
-import { commandesSanction, demandeMotif } from "../lib/connexion.js";
+import { commandesSanction, demandeMotif, SANS_IDENTIFIANTS } from "../lib/connexion.js";
 import { commandesParole, estMuet, peutRendreMuet, salonDeNotice } from "../lib/mutisme.js";
 import { lireAccueil } from "../lib/accueil.js";
 import { echoVersService, noticeVersConversation } from "../lib/equipe.js";
@@ -211,8 +212,6 @@ function parseWindowHash(loc) {
 	return { host, entity };
 }
 
-let lastErrorID = 0;
-
 export default class App extends Component {
 	state = {
 		...State.create(),
@@ -233,10 +232,9 @@ export default class App extends Component {
 		dialog: null,
 		dialogData: null,
 		error: null,
-		/* Fin de connexion sans reconnexion : { message, bouton }. */
+		// Fin de connexion sans reconnexion, compte suspendu compris (D-067) :
+		// { titre, message, bouton }, montree par components/ecran.js
 		fin: null,
-		// Compte suspendu sur le site : { message } (D-067)
-		suspendu: null,
 		// Fiches des pseudos lues a l'API, par pseudo en minuscules :
 		// { card, equipe } (D-066, point 8). La barre y lit les avatars.
 		fiches: new Map(),
@@ -371,9 +369,9 @@ export default class App extends Component {
 	 *   done in fillConnectParams)
 	 */
 	async handleConfig(config) {
-		// Suspendu(e) : ni connexion ni formulaire, l'ecran de fermeture
-		if (config.suspendu) {
-			this.setState({ loading: false, connectForm: false, suspendu: config.suspendu });
+		// Suspendu(e) : aucune connexion, l'ecran de fin
+		if (config.fin) {
+			this.setState({ loading: false, connectForm: false, fin: config.fin });
 			return;
 		}
 
@@ -600,20 +598,30 @@ export default class App extends Component {
 		// brute (« Cannot join channel (+b) »).
 		let text = displayError(err);
 		this.setState({ error: text });
-		lastErrorID++;
-		return lastErrorID;
 	}
 
-	dismissError(id) {
-		if (id && id !== lastErrorID) {
-			return;
-		}
+	dismissError() {
 		this.setState({ error: null });
 	}
 
 	handleDismissError(event) {
 		event.preventDefault();
 		this.dismissError();
+	}
+
+	/*
+	 * Un geste qui envoie (message, sanction, liste des salons) : pendant une
+	 * coupure, client.send() leve ; la banniere le dit et la page continue.
+	 * Rend false si rien n'est parti.
+	 */
+	tenter(geste) {
+		try {
+			geste();
+			return true;
+		} catch (err) {
+			this.showError(err);
+			return false;
+		}
 	}
 
 	setServerState(id, updater, callback) {
@@ -758,13 +766,14 @@ export default class App extends Component {
 	}
 
 	updateDocumentTitle() {
-		let buf = State.getBuffer(this.state, this.state.activeBuffer);
+		// Aucun salon actif encore : une fin de connexion juste apres le 001
+		let buf = this.state.buffers.get(this.state.activeBuffer);
 		let server;
 		if (buf) {
 			server = this.state.servers.get(buf.server);
 		}
 		let bouncerNetwork;
-		if (server.bouncerNetID) {
+		if (server && server.bouncerNetID) {
 			bouncerNetwork = this.state.bouncerNetworks.get(server.bouncerNetID);
 		}
 
@@ -795,13 +804,14 @@ export default class App extends Component {
 	}
 
 	computeWindowHash() {
-		let buf = State.getBuffer(this.state, this.state.activeBuffer);
+		// Aucun salon actif encore : une fin de connexion juste apres le 001
+		let buf = this.state.buffers.get(this.state.activeBuffer);
 		let server;
 		if (buf) {
 			server = this.state.servers.get(buf.server);
 		}
 		let bouncerNetwork;
-		if (server.bouncerNetID) {
+		if (server && server.bouncerNetID) {
 			bouncerNetwork = this.state.bouncerNetworks.get(server.bouncerNetID);
 		}
 
@@ -1065,8 +1075,6 @@ export default class App extends Component {
 		this.clients.set(serverID, client);
 		this.setServerState(serverID, { status: client.status });
 
-		let errorID = null;
-
 		client.addEventListener("status", () => {
 			this.setServerState(serverID, { status: client.status });
 			switch (client.status) {
@@ -1088,9 +1096,8 @@ export default class App extends Component {
 				break;
 			case Client.Status.REGISTERED:
 				this.setState({ connectForm: false });
-				if (errorID) {
-					this.dismissError(errorID);
-				}
+				// « Connexion perdue… », ou le geste refuse pendant la coupure
+				this.dismissError();
 				break;
 			}
 		});
@@ -1099,16 +1106,11 @@ export default class App extends Component {
 			this.handleMessage(serverID, event.detail.message);
 		});
 
-		// Le serveur a mis fin a la connexion (kill, ban reseau…) ou le pseudo
-		// reste pris : ecran de fin a la place du t'Chat, sans reconnexion.
+		// Le serveur a mis fin a la connexion (kill, ban reseau…), le pseudo
+		// reste pris, ou le compte est suspendu (D-067) : ecran de fin a la
+		// place du t'Chat, sans reconnexion.
 		client.addEventListener("fin", (event) => {
-			let { message, bouton } = event.detail;
-			this.setState({ fin: { message: displayError(message), bouton } });
-		});
-
-		// Suspendu(e) entre deux connexions : l'ecran de fermeture (D-067)
-		client.addEventListener("suspendu", (event) => {
-			this.setState({ suspendu: event.detail });
+			this.setState({ fin: { ...event.detail, message: displayError(event.detail.message) } });
 		});
 
 		client.addEventListener("restriction", (event) => {
@@ -1118,7 +1120,7 @@ export default class App extends Component {
 		client.addEventListener("error", (event) => {
 			// Traduit a l'affichage (D-056) : une IRCError porte le texte
 			// anglais du serveur, « Closing Link: … » compris.
-			errorID = this.showError(event.detail);
+			this.showError(event.detail);
 		});
 
 		this.createBuffer(serverID, SERVER_BUFFER);
@@ -1488,13 +1490,13 @@ export default class App extends Component {
 
 				// Roundtrip to ensure we've seen any server-initiated JOIN
 				// messages sent right after connection registration
-				client.ping().then(() => this.openURL(url));
+				client.ping().then(() => this.openURL(url), () => {});
 			} else if (this.initialRoute && serverHost === (this.initialRoute.host || "")) {
 				this.initialRoute = null;
 
 				// Roundtrip to ensure we've seen any server-initiated JOIN
 				// messages sent right after connection registration
-				client.ping().then(() => this.handleWindowHashChange());
+				client.ping().then(() => this.handleWindowHashChange(), () => {});
 			}
 			break;
 		case "JOIN":
@@ -1511,6 +1513,13 @@ export default class App extends Component {
 				// Application autonome : aucun salon demande par URL, on
 				// ouvre le premier salon restaure par le store.
 				this.switchBuffer({ server: serverID, name: channel });
+			} else if (client.isMyNick(msg.prefix.name)) {
+				// Salon ouvert pour la premiere fois pendant une coupure : ses
+				// details n'ont pas pu etre demandes
+				let actif = State.getBuffer(this.state, { server: serverID, name: channel });
+				if (actif && actif.id === this.state.activeBuffer && !actif.hasInitialWho) {
+					this.whoChannelBuffer(channel, serverID);
+				}
 			}
 			break;
 		case "KICK":
@@ -1762,7 +1771,13 @@ export default class App extends Component {
 		}
 
 		let now = irc.formatDate(new Date());
-		let targets = await client.fetchHistoryTargets(now, lastReceipt.time);
+		let targets;
+		try {
+			targets = await client.fetchHistoryTargets(now, lastReceipt.time);
+		} catch (err) {
+			console.error("Historique manque indisponible :", err);
+			return;
+		}
 		targets.forEach(async (target) => {
 			let from = lastReceipt;
 			let to = { time: now };
@@ -1794,6 +1809,9 @@ export default class App extends Component {
 				result = await client.fetchHistoryBetween(target.name, from, to, CHATHISTORY_MAX_SIZE);
 			} catch (err) {
 				console.error("Failed to fetch backlog for '" + target.name + "': ", err);
+				if (client.status !== Client.Status.REGISTERED) {
+					return; // coupure : la banniere la dit deja
+				}
 				this.showError("Impossible de récupérer l'historique de " + target.name);
 				return;
 			}
@@ -1988,14 +2006,16 @@ export default class App extends Component {
 	}
 
 	openChannelList() {
-		this.setState({ chanList: { loading: true, channels: [] } });
-
 		let buf = this.state.buffers.get(this.state.activeBuffer);
 		let client = buf ? this.clients.get(buf.server) : null;
 		if (!client) {
 			this.setState({ chanList: { loading: false, channels: [] } });
 			return;
 		}
+		if (!this.tenter(() => client.send({ command: "LIST", params: [] }))) {
+			return;
+		}
+		this.setState({ chanList: { loading: true, channels: [] } });
 
 		let collected = [];
 		let handler = (event) => {
@@ -2012,7 +2032,6 @@ export default class App extends Component {
 			}
 		};
 		client.addEventListener("message", handler);
-		client.send({ command: "LIST", params: [] });
 
 		/* Filet : si le serveur ne renvoie jamais la fin de liste. */
 		setTimeout(() => {
@@ -2227,26 +2246,28 @@ export default class App extends Component {
 			return;
 		}
 
-		switch (action) {
-		case "voice":
-			client.send({ command: "MODE", params: [buf.name, "+v", nick] });
-			break;
-		case "devoice":
-			client.send({ command: "MODE", params: [buf.name, "-v", nick] });
-			break;
-		case "op":
-			client.send({ command: "MODE", params: [buf.name, "+o", nick] });
-			this.guetterSecureops(client, buf.name, nick, "oh");
-			break;
-		case "deop":
-			client.send({ command: "MODE", params: [buf.name, "-o", nick] });
-			break;
-		case "unmute":
-			for (let msg of commandesParole(buf.name, nick)) {
-				client.send(msg);
+		this.tenter(() => {
+			switch (action) {
+			case "voice":
+				client.send({ command: "MODE", params: [buf.name, "+v", nick] });
+				break;
+			case "devoice":
+				client.send({ command: "MODE", params: [buf.name, "-v", nick] });
+				break;
+			case "op":
+				client.send({ command: "MODE", params: [buf.name, "+o", nick] });
+				this.guetterSecureops(client, buf.name, nick, "oh");
+				break;
+			case "deop":
+				client.send({ command: "MODE", params: [buf.name, "-o", nick] });
+				break;
+			case "unmute":
+				for (let msg of commandesParole(buf.name, nick)) {
+					client.send(msg);
+				}
+				break;
 			}
-			break;
-		}
+		});
 	}
 
 	handleMotifSubmit(motif, duree) {
@@ -2263,18 +2284,32 @@ export default class App extends Component {
 		if (!client || !msgs) {
 			return;
 		}
-		for (let msg of msgs) {
-			client.send(msg);
+		let parti = this.tenter(() => {
+			for (let msg of msgs) {
+				client.send(msg);
+			}
+		});
+		// Rien n'est parti : la fenetre reste, avec le motif deja ecrit
+		if (parti) {
+			this.dismissDialog();
 		}
-		this.dismissDialog();
 	}
 
+	/*
+	 * WHO d'une conversation ou d'un salon : details demandes en fond. Pendant
+	 * une coupure, rien : ils le sont au retour (RPL_ENDOFMOTD pour une
+	 * conversation, JOIN pour un salon). Une coupure en cours de route les
+	 * rejette, la banniere la dit deja.
+	 */
 	whoUserBuffer(target, serverID) {
 		let client = this.clients.get(serverID);
+		if (client.status !== Client.Status.REGISTERED) {
+			return;
+		}
 
 		client.who(target, {
 			fields: ["flags", "hostname", "nick", "realname", "username", "account"],
-		});
+		}).catch(() => {});
 		client.monitor(target);
 
 		if (client.supportsReadMarker()) {
@@ -2284,6 +2319,9 @@ export default class App extends Component {
 
 	async whoChannelBuffer(target, serverID) {
 		let client = this.clients.get(serverID);
+		if (client.status !== Client.Status.REGISTERED) {
+			return;
+		}
 
 		// Prevent multiple WHO commands for the same channel in parallel
 		this.setBufferState({ name: target, server: serverID }, { hasInitialWho: true });
@@ -2294,9 +2332,10 @@ export default class App extends Component {
 				fields: ["flags", "hostname", "nick", "realname", "username", "account"],
 			});
 			hasInitialWho = true;
-		} finally {
-			this.setBufferState({ name: target, server: serverID }, { hasInitialWho });
+		} catch (err) {
+			console.error("Details du salon indisponibles :", err);
 		}
+		this.setBufferState({ name: target, server: serverID }, { hasInitialWho });
 	}
 
 	open(target, serverID, password) {
@@ -2411,8 +2450,10 @@ export default class App extends Component {
 				client.send({ command: "PART", params: [buf.name] });
 			}
 			// « Partir » est un choix : le salon sort de la selection du
-			// compte (D-065). Une expulsion ne passe pas par ici.
+			// compte (D-065). Une expulsion ne passe pas par ici. Pendant une
+			// coupure, il sort aussi de ce que la reconnexion rejoindra.
 			this.selection.retirer(buf.name);
+			client.params.autojoin = client.params.autojoin.filter((nom) => client.cm(nom) !== client.cm(buf.name));
 			// fallthrough
 		case BufferType.NICK:
 			if (this.state.activeBuffer === buf.id) {
@@ -2446,6 +2487,7 @@ export default class App extends Component {
 		this.close(this.state.buffers.keys().next().value);
 	}
 
+	/* Rend false si la commande n'est pas partie (coupure) : la saisie la garde. */
 	executeCommand(s) {
 		let parts = s.split(" ");
 		let name = parts[0].toLowerCase().slice(1);
@@ -2454,7 +2496,7 @@ export default class App extends Component {
 		let cmd = commands.get(name);
 		if (!cmd) {
 			this.showError(`Commande inconnue : /${name} — tape /aide pour la liste des commandes`);
-			return;
+			return true;
 		}
 
 		try {
@@ -2462,7 +2504,9 @@ export default class App extends Component {
 		} catch (error) {
 			console.error(`Failed to execute command "${name}":`, error);
 			this.showError(error);
+			return error.message !== ENVOI_IMPOSSIBLE;
 		}
+		return true;
 	}
 
 	privmsg(target, text) {
@@ -2502,24 +2546,24 @@ export default class App extends Component {
 		});
 	}
 
+	/* Rend false si le message n'est pas parti : la saisie le garde. */
 	handleComposerSubmit(text) {
 		if (!text) {
-			return;
+			return true;
 		}
 
 		if (text.startsWith("//")) {
 			text = text.slice(1);
 		} else if (text.startsWith("/")) {
-			this.executeCommand(text);
-			return;
+			return this.executeCommand(text);
 		}
 
 		let buf = this.state.buffers.get(this.state.activeBuffer);
 		if (!buf) {
-			return;
+			return true;
 		}
 
-		this.privmsg(buf.name, text);
+		return this.tenter(() => this.privmsg(buf.name, text));
 	}
 
 	handleBufferListClick(id) {
@@ -2671,7 +2715,15 @@ export default class App extends Component {
 			limit = 200;
 		}
 
-		let result = await client.fetchHistoryBefore(buf.name, before, limit);
+		let result;
+		try {
+			result = await client.fetchHistoryBefore(buf.name, before, limit);
+		} catch (err) {
+			// Coupure : a redemander au prochain defilement
+			console.error("Historique indisponible :", err);
+			this.endOfHistory.set(buf.id, false);
+			return;
+		}
 		this.endOfHistory.set(buf.id, !result.more);
 
 		if (result.messages.length > 0) {
@@ -3143,13 +3195,24 @@ export default class App extends Component {
 	}
 
 	render() {
+		// Le serveur a mis fin a la connexion, le pseudo reste pris, ou le
+		// compte est suspendu (D-067)
+		if (this.state.fin) {
+			return html`<${Ecran} ...${this.state.fin}/>`;
+		}
+		// config.json en route : le fond seul (une erreur : OAuth 2.0, gamja
+		// d'origine)
 		if (this.state.loading) {
-
-			let error = null;
 			if (this.state.error) {
-				error = html`<form><p class="error-text">${this.state.error}</p></form>`;
+				return html`<${Ecran} titre="Connexion impossible" message=${this.state.error} bouton="Réessayer"/>`;
 			}
-			return html`<section id="connect">${error}</section>`;
+			return html`<main id="connect"></main>`;
+		}
+		// Plus de formulaire de connexion : tout passe par SASL (D-056). Cet
+		// ecran remplace celui de Gamja quand le t'Chat n'a pas d'identifiants
+		// ou que le dernier serveur a ete ferme.
+		if (this.state.connectForm) {
+			return html`<${Ecran} ...${SANS_IDENTIFIANTS}/>`;
 		}
 
 		let activeBuffer = null, activeServer = null, activeBouncerNetwork = null;
@@ -3166,55 +3229,6 @@ export default class App extends Component {
 		let activeClient = null;
 		if (activeBuffer) {
 			activeClient = this.clients.get(activeBuffer.server);
-		}
-
-		// Compte suspendu sur le site (D-067) : le t'Chat est ferme, sans
-		// bouton de reconnexion.
-		if (this.state.suspendu) {
-			return html`
-				<section id="connect">
-					<form onSubmit=${(event) => event.preventDefault()}>
-						<h2>t'Chat</h2>
-						<p role="status">${this.state.suspendu.message}</p>
-						<p><a href="/">Revenir à AuraSync</a></p>
-					</form>
-				</section>
-			`;
-		}
-
-		// Le serveur a mis fin a la connexion, ou le pseudo reste pris : meme
-		// ecran sobre que celui qui remplace le formulaire de connexion.
-		if (this.state.fin) {
-			return html`
-				<section id="connect">
-					<form onSubmit=${(event) => event.preventDefault()}>
-						<h2>t'Chat</h2>
-						<p>${this.state.fin.message}</p>
-						<p><button type="button" onClick=${() => window.location.reload()}>${this.state.fin.bouton}</button></p>
-						<p><a href="/">Revenir à AuraSync</a></p>
-					</form>
-				</section>
-			`;
-		}
-
-		// Plus de formulaire de connexion : tout passe par SASL (D-056). Cet
-		// ecran remplace celui de Gamja quand le t'Chat n'a pas d'identifiants
-		// ou que le dernier serveur a ete ferme.
-		if (this.state.connectForm) {
-			let error = null;
-			if (this.state.error) {
-				error = html`<p class="error-text">${this.state.error}</p>`;
-			}
-			return html`
-				<section id="connect">
-					<form onSubmit=${(event) => event.preventDefault()}>
-						<h2>t'Chat</h2>
-						<p>Le t'Chat n'a pas pu t'identifier automatiquement : ta session sur AuraSync a peut-être expiré.</p>
-						${error}
-						<p><a href="/tchat">Revenir au t'Chat</a></p>
-					</form>
-				</section>
-			`;
 		}
 
 		// D-068 : % ou @ du salon actif, d'apres buf.members ; pour l'en-tete

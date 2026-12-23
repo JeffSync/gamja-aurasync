@@ -6,12 +6,14 @@
 import { test, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import {
-	finServeur, finPseudoPris, finRestreint, apresFermeture, reessaiPseudo, motifValide,
+	finServeur, finPseudoPris, finRestreint, reessaiPseudo, motifValide, SANS_IDENTIFIANTS,
 	commandesSanction, demandeMotif, delaiReconnexion, MAX_ESSAIS_PSEUDO, DELAI_ESSAI_PSEUDO, DEJA_CONNECTE,
-	DELAI_RECONNEXION_MIN, DELAI_RECONNEXION_MAX,
+	DELAI_RECONNEXION_MIN, DELAI_RECONNEXION_MAX, attenteConnexion, FENETRE_CONNEXIONS,
+	ancienneConnexion, MAX_ESSAIS_ANCIENNE,
 } from "../lib/connexion.js";
 import { RESTREINT } from "../lib/shun.js";
-import { CONNEXION_PERDUE, REPLI_FIN } from "../lib/irc-errors.js";
+import { FIN_SESSION } from "../lib/identifiants.js";
+import { REPLI_FIN } from "../lib/irc-errors.js";
 
 beforeEach(() => {
 	mock.method(console, "error", () => {});
@@ -21,6 +23,20 @@ afterEach(() => {
 });
 
 const fin = (raison) => "Closing Link: Kahen[1.2.3.4] (" + raison + ")";
+
+/* Titres de l'ecran de fin, d'apres la raison (lot 10b-bis). */
+const TITRE = (raison) => {
+	if (/^Banned \(G-Lined\): Compte suspendu(?: \[|$)/.test(raison)) {
+		return "Compte suspendu";
+	}
+	if (/^Banned \(G-Lined\): Compte banni(?: \[|$)/.test(raison)) {
+		return "Compte banni";
+	}
+	if (/^Banned/.test(raison)) {
+		return "Connexion refusée";
+	}
+	return /^Account required/.test(raison) ? "Connexion impossible" : "Connexion fermée";
+};
 
 /* [raison de l'ERROR, message attendu] : fins definitives. */
 const DEFINITIVES = [
@@ -48,27 +64,24 @@ const DEFINITIVES = [
 	["Killed by NickServ (Services nickname-enforcer kill)", "Tu as été déconnecté(e) : ce pseudo appartient à un autre compte."],
 ];
 
-test("fin définitive : pas de reconnexion, message traduit, « Se reconnecter »", () => {
+test("fin définitive : un titre, le message traduit, « Se reconnecter » sauf compte suspendu ou banni (D-067)", () => {
 	for (let [raison, message] of DEFINITIVES) {
-		assert.deepEqual(finServeur(fin(raison)), { reconnecter: false, message, bouton: "Se reconnecter" }, raison);
+		let titre = TITRE(raison);
+		let bouton = titre.startsWith("Compte ") ? null : "Se reconnecter";
+		assert.deepEqual(finServeur(fin(raison)), { titre, message, bouton }, raison);
 	}
+	assert.equal(finServeur(fin("Throttled: Reconnecting too fast - Email x for more information.")).titre, "Connexion refusée");
+	assert.equal(finServeur(fin("Banned (K-Lined): Deconnexion de securite")).titre, "Déconnexion de sécurité");
 });
 
 test("fin inconnue : définitive, repli français", () => {
-	assert.deepEqual(finServeur(fin("Something brand new")), { reconnecter: false, message: REPLI_FIN, bouton: "Se reconnecter" });
+	assert.deepEqual(finServeur(fin("Something brand new")), { titre: "Connexion fermée", message: REPLI_FIN, bouton: "Se reconnecter" });
 });
 
-test("simple coupure annoncée par le serveur : reconnexion", () => {
+test("simple coupure annoncée par le serveur : pas une fin", () => {
 	for (let raison of ["Ping timeout: 180 seconds", "Registration Timeout", "Read error", "Write error: Broken pipe", "Connection closed", "Connection reset by peer"]) {
-		assert.deepEqual(finServeur(fin(raison)), { reconnecter: true, message: CONNEXION_PERDUE, bouton: null }, raison);
+		assert.equal(finServeur(fin(raison)), null, raison);
 	}
-});
-
-test("fermeture du WebSocket : bannière seulement si l'on se reconnecte", () => {
-	/* Cas B : 1006 seule, navigateur hors ligne. */
-	assert.equal(apresFermeture({ reconnexion: true }), CONNEXION_PERDUE);
-	/* Cas A : apres un ERROR definitif, la fermeture 1006 se tait. */
-	assert.equal(apresFermeture({ reconnexion: false }), null);
 });
 
 test("pseudo déjà pris : 3 essais à quelques secondes, puis l'écran", () => {
@@ -79,7 +92,7 @@ test("pseudo déjà pris : 3 essais à quelques secondes, puis l'écran", () => 
 	assert.equal(reessaiPseudo(2), DELAI_ESSAI_PSEUDO);
 	assert.equal(reessaiPseudo(3), null);
 	assert.equal(reessaiPseudo(4), null);
-	assert.deepEqual(finPseudoPris(), { reconnecter: false, message: DEJA_CONNECTE, bouton: "Réessayer" });
+	assert.deepEqual(finPseudoPris(), { titre: "Déjà connecté(e)", message: DEJA_CONNECTE, bouton: "Réessayer" });
 	assert.equal(DEJA_CONNECTE, "Tu es déjà connecté(e) au t'Chat dans un autre onglet.");
 });
 
@@ -123,14 +136,17 @@ test("actions qui demandent un motif", () => {
 });
 
 test("aucun texte de fin ne contient « IRC » ni d'anglais connu", () => {
-	let sorties = [...DEFINITIVES.map(([r]) => finServeur(fin(r)).message), CONNEXION_PERDUE, DEJA_CONNECTE];
-	for (let s of sorties) {
+	let fins = [...DEFINITIVES.map(([r]) => finServeur(fin(r))), finPseudoPris(), finRestreint(), SANS_IDENTIFIANTS, FIN_SESSION];
+	for (let s of fins.flatMap((f) => [f.titre, f.message, f.bouton || ""])) {
 		assert.doesNotMatch(s, /IRC|Killed|Banned|Lined|Closing/i, s);
+		assert.doesNotMatch(s, /membre|\bvous\b|\bvotre\b/i, s);
+		// Un bouton est toujours a cote : ne pas demander en plus de recharger
+		assert.doesNotMatch(s, /recharge/i, s);
 	}
 });
 
 test("shun à la connexion : écran de fin, pas de reconnexion, « Réessayer »", () => {
-	assert.deepEqual(finRestreint(), { reconnecter: false, message: RESTREINT, bouton: "Réessayer" });
+	assert.deepEqual(finRestreint(), { titre: "Activité restreinte", message: RESTREINT, bouton: "Réessayer" });
 });
 
 test("reconnexion : 10 s, 30 s, puis double, plafond 10 min", () => {
@@ -153,4 +169,27 @@ test("reconnexion : jamais plus de 3 connexions en 60 s (connect-flood d'UnrealI
 	for (let i = 0; i + 3 < instants.length; i++) {
 		assert.ok(instants[i + 3] - instants[i] >= 60000, "4 connexions en moins de 60 s à partir de la n°" + i);
 	}
+});
+
+test("connect-flood hors calendrier : la 4e connexion attend que la 1re ait 66 s", () => {
+	assert.equal(attenteConnexion([], 1000), 0);
+	assert.equal(attenteConnexion([0, 5000], 6000), 0);
+	assert.equal(attenteConnexion([0, 5000, 9000], 10000), FENETRE_CONNEXIONS - 10000);
+	assert.equal(attenteConnexion([0, 5000, 9000], FENETRE_CONNEXIONS), 0);
+	assert.equal(attenteConnexion([0, 5000, 9000], 10 * FENETRE_CONNEXIONS), 0, "jamais négatif");
+	// Le serveur compte 60 s et oublie au passage suivant, toutes les 5 s
+	assert.ok(FENETRE_CONNEXIONS >= 65 * 1000);
+});
+
+test("pseudo pris : l'ancienne connexion de cette page, le temps que le serveur la lâche", () => {
+	assert.equal(ancienneConnexion({ dejaConnecte: false, essais: 0 }), false, "première connexion : un autre onglet");
+	assert.equal(ancienneConnexion({ dejaConnecte: true, essais: 0 }), true);
+	assert.equal(ancienneConnexion({ dejaConnecte: true, essais: MAX_ESSAIS_ANCIENNE - 1 }), true);
+	assert.equal(ancienneConnexion({ dejaConnecte: true, essais: MAX_ESSAIS_ANCIENNE }), false, "ensuite, un autre onglet");
+	// Les essais couvrent quatre minutes : deux delais de ping (UnrealIRCd, 120 s par defaut)
+	let duree = 0;
+	for (let i = 0; i < MAX_ESSAIS_ANCIENNE; i++) {
+		duree += delaiReconnexion(i) + MAX_ESSAIS_PSEUDO * DELAI_ESSAI_PSEUDO;
+	}
+	assert.ok(duree >= 240 * 1000, String(duree));
 });

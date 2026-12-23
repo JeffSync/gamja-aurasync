@@ -73,8 +73,10 @@ export default class Composer extends Component {
 
 	handleSubmit(event) {
 		event.preventDefault();
-		this.props.onSubmit(this.state.text);
-		this.setState({ text: "" });
+		// Rien n'est parti (coupure) : le texte reste
+		if (this.props.onSubmit(this.state.text)) {
+			this.setState({ text: "" });
+		}
 	}
 
 	handleInputKeyDown(event) {

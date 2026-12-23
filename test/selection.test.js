@@ -341,7 +341,7 @@ function fauxApp(buffers) {
 	let gestes = [];
 	let app = {
 		state: { buffers: new Map(buffers.map((b) => [b.id, b])), servers: new Map(), activeBuffer: buffers[0] ? buffers[0].id : null },
-		clients: new Map([[1, { send() {}, unmonitor() {}, params: {}, cm: (s) => s.toLowerCase(), nick: "Kahen", caps: { enabled: new Set() } }]]),
+		clients: new Map([[1, { send() {}, unmonitor() {}, params: { autojoin: [] }, cm: (s) => s.toLowerCase(), nick: "Kahen", caps: { enabled: new Set() } }]]),
 		selection: { ajouter: (n) => gestes.push(["+", n]), retirer: (n) => gestes.push(["-", n]) },
 		bufferStore: { put() {}, clear() {} },
 		expulsionsAuto: new Map(),

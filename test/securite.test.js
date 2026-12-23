@@ -23,8 +23,7 @@ test("la personne coupée : déconnexion de sécurité, ni « suspendu » ni « 
 
 test("écran de fin, sans reconnexion automatique (le KLINE refuserait pendant une minute)", () => {
 	let f = finServeur(fin("Banned (K-Lined): Deconnexion de securite"));
-	assert.equal(f.reconnecter, false);
-	assert.equal(f.message, DECONNEXION_SECURITE);
+	assert.deepEqual(f, { titre: "Déconnexion de sécurité", message: DECONNEXION_SECURITE, bouton: "Se reconnecter" });
 });
 
 test("les autres personnes : rien de dit, surtout pas « suspendu »", () => {
