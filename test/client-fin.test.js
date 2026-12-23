@@ -132,7 +132,7 @@ test("A. identification refusée : écran de fin traduit, pas de reconnexion", a
 test("B. coupure sans ERROR : bannière de reconnexion, nouvelle connexion avec délai", () => {
 	let { client, ws, journal } = nouveauClient();
 	ws.fermer(1006);
-	assert.deepEqual(journal.erreurs, ["Connexion perdue, reconnexion…"]);
+	assert.deepEqual(journal.erreurs, ["Le t'Chat ne répond pas, nouvel essai…"], "jamais connecté(e) : rien n'est « perdu »");
 	assert.deepEqual(journal.fins, []);
 	assert.equal(client.autoReconnect, true);
 	mock.timers.tick(10 * 1000);

@@ -168,7 +168,7 @@ test("904, puis la relecture en panne : la relecture unique n'est pas consommée
 	await attendre();
 	assert.equal(journal.appels(), 1, "tout de suite après le 904");
 	assert.equal(FakeWebSocket.toutes.length, 1);
-	assert.deepEqual(journal.erreurs, [PERDUE], "la bannière, dès que ça dure");
+	assert.deepEqual(journal.erreurs, ["Le t'Chat ne répond pas, nouvel essai…"], "la bannière, dès que ça dure");
 	mock.timers.tick(10 * 1000);
 	await attendre();
 	let ws2 = FakeWebSocket.derniere;
@@ -334,10 +334,8 @@ test("page quittée pendant la relecture : aucune reconnexion", async () => {
 });
 
 test("lireIdentifiants : une réponse, ou une panne", () => {
-	assert.deepEqual(
-		lireIdentifiants(200, { server: { saslPlain: { username: "Kahen", password: "p" } } }),
-		{ saslPlain: { username: "Kahen", password: "p" } },
-	);
+	let corps = { server: { url: "/socket", saslPlain: { username: "Kahen", password: "p" } } };
+	assert.deepEqual(lireIdentifiants(200, corps), { saslPlain: { username: "Kahen", password: "p" }, config: corps });
 	assert.deepEqual(lireIdentifiants(200, { server: { url: "/socket" } }), { sansIdentifiants: true });
 	assert.equal(lireIdentifiants(403, { error: "suspended", expiresAt: null }).fin.titre, "Compte suspendu");
 	let pannes = [[500, null], [502, null], [503, {}], [429, { error: "rate_limited" }], [403, { error: "autre" }], [404, null], [200, null]];
@@ -363,7 +361,7 @@ const SANS = [200, { server: { url: "/socket" } }];
 
 test("relireConfig : sans cache ; requête rejetée ou corps illisible, une panne", async () => {
 	let ok = site({ "./config.json": [200, { server: { saslPlain: { username: "K", password: "p" } } }] });
-	assert.deepEqual(await relireConfig(ok.chercher), { saslPlain: { username: "K", password: "p" } });
+	assert.deepEqual((await relireConfig(ok.chercher)).saslPlain, { username: "K", password: "p" });
 	assert.equal(ok.vus.length, 1);
 	assert.equal(ok.vus[0].options.cache, "no-store");
 	assert.equal(ok.vus[0].options.credentials, "same-origin");

@@ -75,7 +75,7 @@ test("lecteur d'écran : la carte porte le titre et le message, et reçoit le fo
 
 test("une seule mise en page : tout écran d'app.js est un <Ecran>, la page sans JavaScript en a les classes", () => {
 	let app = lire("components/app.js");
-	assert.equal((app.match(/id="connect"/g) || []).length, 1, "le fond seul, pendant la lecture de config.json");
+	assert.doesNotMatch(app, /id="connect"/, "l'attente est components/attente.js");
 	let page = lire("index.html");
 	for (let classe of ["ecran", "ecran-logo", "ecran-bouton"]) {
 		assert.match(page, new RegExp(`class="${classe}"`));

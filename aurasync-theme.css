@@ -2597,6 +2597,23 @@ ul.switcher-list li a.selected {
 	margin: 0 auto 18px;
 	background: url("./tchat-logo.png") -42px -60px / 336px auto no-repeat;
 }
+/* Premiere connexion en cours (components/attente.js) */
+#connect + #error-msg {
+	bottom: 24px; /* pas de saisie a laisser libre ; ecran bas : le lien reste visible */
+}
+.ecran-logo-attente {
+	animation: ecran-attente 2.4s ease-in-out infinite;
+}
+@keyframes ecran-attente {
+	50% {
+		opacity: 0.45;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.ecran-logo-attente {
+		animation: none;
+	}
+}
 .ecran h1 {
 	margin: 0 0 10px;
 	font-family: var(--aura-font-display);

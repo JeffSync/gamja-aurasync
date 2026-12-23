@@ -18,6 +18,7 @@ import Composer from "./composer.js";
 import ScrollManager from "./scroll-manager.js";
 import Dialog from "./dialog.js";
 import Ecran from "./ecran.js";
+import Attente from "./attente.js";
 import MotifForm, { titreMotif } from "./motif-form.js";
 import { html, Component, createRef } from "../lib/index.js";
 import { strip as stripANSI } from "../lib/ansi.js";
@@ -31,14 +32,14 @@ import {
 } from "../lib/salon-reglages.js";
 import { appliquerListe, commandeAjout, commandesRetrait, lireEntree, listesALire } from "../lib/listes.js";
 import ChannelList from "./channel-list.js";
-import { translateError, displayError, isRefusal, refusReglageReserve, ENVOI_IMPOSSIBLE } from "../lib/irc-errors.js";
+import { translateError, displayError, isRefusal, refusReglageReserve, ENVOI_IMPOSSIBLE, SANS_REPONSE } from "../lib/irc-errors.js";
 import { isSelfKick, nextBuffer, kickBanner } from "../lib/kick.js";
 import { configAutojoin, connectAutojoin, takeOneShot, buffersToRestore, autojoinAfterDisconnect } from "../lib/autojoin.js";
 import { createSelection } from "../lib/selection.js";
 import { channelDisplay, setCatalogue, salonSensible, verrousCatalogue } from "./aurasync-channels.js";
 import { expulsionAuto, cleSalon, noterExpulsion, oublierExpulsion, refusApresExpulsion } from "../lib/sanction-auto.js";
 import { marquerHistorique } from "../lib/historique.js";
-import { commandesSanction, demandeMotif, SANS_IDENTIFIANTS } from "../lib/connexion.js";
+import { commandesSanction, demandeMotif, finEchec, SANS_IDENTIFIANTS } from "../lib/connexion.js";
 import { commandesParole, estMuet, peutRendreMuet, salonDeNotice } from "../lib/mutisme.js";
 import { lireAccueil } from "../lib/accueil.js";
 import { echoVersService, noticeVersConversation } from "../lib/equipe.js";
@@ -46,8 +47,7 @@ import { RESTREINT } from "../lib/shun.js";
 import { natureMessage, compterPourToi, totalPourToi } from "../lib/pour-toi.js";
 import { contenuNotification, doitNotifier, optionsNotification, tagConversation, etatPermission, peutProposer, CLE_REFUS } from "../lib/notifications.js";
 import { creerNotifier, enregistrerServiceWorker } from "../lib/notifier.js";
-import { refusSuspension } from "../lib/suspension.js";
-import { relireConfig } from "../lib/identifiants.js";
+import { premiereConfig, relireConfig, FIN_SESSION } from "../lib/identifiants.js";
 import { creerCacheFiches } from "../lib/fiche.js";
 import { estServeur } from "../lib/serveur.js";
 import { lireAdresse, parserRecherche } from "../lib/adresse.js";
@@ -77,36 +77,7 @@ const baseConfig = {
 	server: {},
 };
 
-const configPromise = fetch("./config.json")
-	.then((resp) => {
-		if (resp.ok) {
-			return resp.json();
-		}
-		// Compte suspendu sur le site : ecran de fermeture (D-067)
-		if (resp.status === 403) {
-			return resp.json().catch(() => null).then((corps) => {
-				let refus = refusSuspension(resp.status, corps);
-				if (!refus) {
-					console.error("Failed to fetch config: HTTP error:", resp.status, resp.statusText);
-				}
-				return refus || {};
-			});
-		}
-		if (resp.status !== 404) {
-			console.error("Failed to fetch config: HTTP error:", resp.status, resp.statusText);
-		}
-		return {};
-	})
-	.catch((err) => {
-		console.error("Failed to fetch config:", err);
-		return {};
-	})
-	.then((config) => {
-		return {
-			...baseConfig,
-			...config,
-		};
-	});
+const chercher = (url, options) => fetch(url, options);
 
 const CHATHISTORY_MAX_SIZE = 4000;
 
@@ -242,6 +213,9 @@ export default class App extends Component {
 		},
 		connectForm: true,
 		loading: true,
+		// Un 001 recu depuis l'ouverture de la page : avant lui, l'ecran
+		// d'attente (components/attente.js), jamais la saisie
+		dejaConnecte: false,
 		dialog: null,
 		dialogData: null,
 		error: null,
@@ -364,9 +338,11 @@ export default class App extends Component {
 
 		this.bufferStore = new store.Buffer();
 
-		configPromise.then((config) => {
-			this.handleConfig(config);
-			return config;
+		premiereConfig(chercher, () => this.showError(SANS_REPONSE)).then((lu) => {
+			this.dismissError();
+			// Session finie : comme une reponse sans identifiants, l'ecran
+			// SANS_IDENTIFIANTS, qui mene a la page du t'Chat du site
+			this.handleConfig(lu.config || { ...baseConfig, fin: lu.fin === FIN_SESSION ? null : lu.fin });
 		});
 	}
 
@@ -500,7 +476,7 @@ export default class App extends Component {
 			let queryParams = parserRecherche(window.location.search);
 			if (queryParams.error) {
 				console.error("OAuth 2.0 authorization failed: ", queryParams.error);
-				this.showError("Authentification refusée : " + (queryParams.error_description || queryParams.error));
+				this.setState({ fin: finEchec("Authentification refusée : " + (queryParams.error_description || queryParams.error)) });
 				return;
 			}
 
@@ -520,7 +496,7 @@ export default class App extends Component {
 			try {
 				saslOauthBearer = await this.exchangeOauth2Code(queryParams.code);
 			} catch (err) {
-				this.showError(err);
+				this.setState({ fin: finEchec(displayError(err)) });
 				return;
 			}
 
@@ -1081,7 +1057,7 @@ export default class App extends Component {
 			// D-081 : le mot de passe technique perime deux minutes apres sa
 			// remise ; chaque reconnexion relit config.json (lib/identifiants.js).
 			// Hors des connectParams : jamais garde dans le navigateur.
-			relireIdentifiants: () => relireConfig((url, options) => fetch(url, options)),
+			relireIdentifiants: () => relireConfig(chercher),
 		});
 		client.debug = this.debug;
 
@@ -1106,9 +1082,14 @@ export default class App extends Component {
 					});
 					return { buffers };
 				});
+				if (!client.autoReconnect) {
+					// Abandon avant la premiere connexion : l'attente ne
+					// finirait pas, l'erreur prend sa place
+					this.setState((state) => (state.error && !state.fin && !state.dejaConnecte ? { fin: finEchec(state.error) } : null));
+				}
 				break;
 			case Client.Status.REGISTERED:
-				this.setState({ connectForm: false });
+				this.setState({ connectForm: false, dejaConnecte: true });
 				// « Connexion perdue… », ou le geste refuse pendant la coupure
 				this.dismissError();
 				this.selection.reprendre();
@@ -3221,19 +3202,33 @@ export default class App extends Component {
 		document.removeEventListener("visibilitychange", this.handleVisibilite);
 	}
 
+	banniere() {
+		if (this.state.error) {
+			return html`
+				<div id="error-msg" role="alert">
+					${this.state.error}
+					${" "}
+					<button onClick=${this.handleDismissError}>×</button>
+				</div>
+			`;
+		}
+		if (this.state.restreint) {
+			// Shun detecte (D-059) : persistant, sans croix. Revient des
+			// qu'une autre banniere est fermee.
+			return html`<div id="error-msg" role="alert">${RESTREINT}</div>`;
+		}
+		return null;
+	}
+
 	render() {
 		// Le serveur a mis fin a la connexion, le pseudo reste pris, ou le
 		// compte est suspendu (D-067)
 		if (this.state.fin) {
 			return html`<${Ecran} ...${this.state.fin}/>`;
 		}
-		// config.json en route : le fond seul (une erreur : OAuth 2.0, gamja
-		// d'origine)
-		if (this.state.loading) {
-			if (this.state.error) {
-				return html`<${Ecran} titre="Connexion impossible" message=${this.state.error} bouton="Réessayer"/>`;
-			}
-			return html`<main id="connect"></main>`;
+		// config.json en route, puis la premiere connexion : une seule attente
+		if (this.state.loading || (!this.state.connectForm && !this.state.dejaConnecte)) {
+			return html`<${Attente} panne=${Boolean(this.state.error)}/>${this.banniere()}`;
 		}
 		// Plus de formulaire de connexion : tout passe par SASL (D-056). Cet
 		// ecran remplace celui de Gamja quand le t'Chat n'a pas d'identifiants
@@ -3443,21 +3438,6 @@ export default class App extends Component {
 			break;
 		}
 
-		let error = null;
-		if (this.state.error) {
-			error = html`
-				<div id="error-msg" role="alert">
-					${this.state.error}
-					${" "}
-					<button onClick=${this.handleDismissError}>×</button>
-				</div>
-			`;
-		} else if (this.state.restreint) {
-			// Shun detecte (D-059) : persistant, sans croix. Revient des
-			// qu'une autre banniere est fermee.
-			error = html`<div id="error-msg" role="alert">${RESTREINT}</div>`;
-		}
-
 		let nickMenu = null;
 		if (this.state.nickMenu) {
 			let mBuf = this.state.buffers.get(this.state.activeBuffer);
@@ -3643,7 +3623,7 @@ export default class App extends Component {
 				maxLen=${privmsgMaxLen}
 			/>
 			${dialog}
-			${error}
+			${this.banniere()}
 			${nickMenu}
 			${reglagesSalon}
 			${chanListPanel}
