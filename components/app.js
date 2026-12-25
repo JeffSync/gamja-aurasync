@@ -48,6 +48,7 @@ import { natureMessage, compterPourToi, totalPourToi } from "../lib/pour-toi.js"
 import { contenuNotification, doitNotifier, optionsNotification, tagConversation, etatPermission, peutProposer, CLE_REFUS } from "../lib/notifications.js";
 import { creerNotifier, enregistrerServiceWorker } from "../lib/notifier.js";
 import { premiereConfig, relireConfig, FIN_SESSION } from "../lib/identifiants.js";
+import { tenirPresence } from "../lib/presence.js";
 import { creerCacheFiches } from "../lib/fiche.js";
 import { estServeur } from "../lib/serveur.js";
 import { lireAdresse, parserRecherche } from "../lib/adresse.js";
@@ -343,6 +344,10 @@ export default class App extends Component {
 			// Session finie : comme une reponse sans identifiants, l'ecran
 			// SANS_IDENTIFIANTS, qui mene a la page du t'Chat du site
 			this.handleConfig(lu.config || { ...baseConfig, fin: lu.fin === FIN_SESSION ? null : lu.fin });
+			// En dernier : le t'Chat n'attend pas la presence
+			if (lu.config) {
+				this.arreterPresence = tenirPresence(chercher);
+			}
 		});
 	}
 
@@ -3200,6 +3205,7 @@ export default class App extends Component {
 		window.removeEventListener("pagehide", this.handlePageHide);
 		window.removeEventListener("pageshow", this.handlePageShow);
 		document.removeEventListener("visibilitychange", this.handleVisibilite);
+		this.arreterPresence?.();
 	}
 
 	banniere() {
