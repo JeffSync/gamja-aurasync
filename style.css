@@ -16,8 +16,6 @@
 	--danger-button-background-hover: #B20000;
 	--danger-button-border: #e3e3e3;
 
-	--buffer-button-background-hover: #e3e3e3;
-
 	--green: green;
 	--gray: #4a4a4a;
 	--red: #db2626;
@@ -38,8 +36,6 @@
 		--danger-button-background: #B20000;
 		--danger-button-background-hover: red;
 		--danger-button-border: #131618;
-
-		--buffer-button-background-hover: #131618;
 
 		--green: #53b266;
 		--gray: #979797;
@@ -324,10 +320,6 @@ button.danger:hover {
 	display: flex;
 	position: relative;
 }
-@keyframes composer-spinner {
-	from { transform: rotate(0deg); }
-	to { transform: rotate(360deg); }
-}
 #composer input[type="text"] {
 	flex: 1;
 	height: 35px;
@@ -339,44 +331,6 @@ button.danger:hover {
 	background: none;
 	outline: none;
 }
-#composer-buttons {
-	display: flex;
-	align-items: center;
-	padding-right: 4px;
-	gap: 1px;
-}
-#composer-buttons button {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	padding: 3px;
-	border: none;
-	font-size: 1.25em;
-	color: inherit;
-	background: transparent;
-	border-radius: 3px;
-}
-#composer-buttons button:not([disabled]):hover {
-	background: var(--buffer-button-background-hover);
-}
-#composer-spinner .x-icon {
-	display: none;
-}
-#composer-spinner .spinner-icon {
-	display: block;
-	animation: composer-spinner 600ms linear infinite;
-}
-#composer-spinner:hover .spinner-icon {
-	display: none;
-}
-#composer-spinner:hover .x-icon {
-	display: block;
-	color: var(--red);
-}
-#composer.dragging {
-	outline: 1px dashed var(--main-color);
-	outline-offset: -1px;
-}
 
 #composer.read-only {
 	display: none;
@@ -386,7 +340,6 @@ form input[type="text"],
 form input[type="username"],
 form input[type="password"],
 form input[type="url"],
-form input[type="email"],
 form input[type="search"] {
 	box-sizing: border-box;
 	width: 100%;
@@ -587,14 +540,6 @@ details summary[role="button"] {
 	overflow: auto; /* hack to clear floating elements */
 }
 
-.dialog .protocol-handler {
-	display: flex;
-	flex-direction: row;
-}
-.dialog .protocol-handler .left {
-	flex-grow: 1;
-}
-
 kbd {
 	background-color: #f0f0f0;
 	border: 1px solid #bfbfbf;
@@ -660,7 +605,6 @@ ul.switcher-list .server {
 	form input[type="username"],
 	form input[type="password"],
 	form input[type="url"],
-	form input[type="email"],
 	form input[type="search"] {
 		color: #ffffff;
 		background: var(--sidebar-background);
@@ -671,7 +615,6 @@ ul.switcher-list .server {
 	form input[type="username"]:focus,
 	form input[type="password"]:focus,
 	form input[type="url"]:focus,
-	form input[type="email"]:focus,
 	form input[type="search"]:focus {
 		outline: 0;
 		border-color: #3897ff;

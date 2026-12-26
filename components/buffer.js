@@ -2,7 +2,7 @@ import { html, Component } from "../lib/index.js";
 import linkify from "../lib/linkify.js";
 import * as irc from "../lib/irc.js";
 import { strip as stripANSI } from "../lib/ansi.js";
-import { BufferType, ServerStatus, getMessageURL, isMessageBeforeReceipt, SettingsContext } from "../state.js";
+import { BufferType, getMessageURL, isMessageBeforeReceipt, SettingsContext } from "../state.js";
 import * as store from "../store.js";
 import Membership from "./membership.js";
 import { pseudoMuet } from "../lib/mutisme.js";
@@ -224,7 +224,6 @@ export class LogLine extends Component {
 
 		let onNickClick = this.props.onNickClick;
 		let onChannelClick = this.props.onChannelClick;
-		let onVerifyClick = this.props.onVerifyClick;
 
 		function createNick(nick, debut = true) {
 			// D-001 : le serveur ne se nomme pas, il signe « le t'Chat ».
@@ -410,28 +409,6 @@ export class LogLine extends Component {
 		case irc.RPL_LOGGEDOUT:
 			content = html`Tu n'es plus authentifié(e)`;
 			break;
-		case "REGISTER":
-			account = msg.params[1];
-			let reason = msg.params[2];
-
-			function handleVerifyClick(event) {
-				event.preventDefault();
-				onVerifyClick(account, reason);
-			}
-
-			switch (msg.params[0]) {
-			case "SUCCESS":
-				content = html`Un nouveau compte a été créé, tu es maintenant authentifié(e) en tant que ${account}`;
-				break;
-			case "VERIFICATION_REQUIRED":
-				content = html`Un nouveau compte a été créé, mais tu dois encore <a href="#" onClick=${handleVerifyClick}>le vérifier</a> : ${linkify(reason, onChannelClick)}`;
-				break;
-			}
-			break;
-		case "VERIFY":
-			account = msg.params[1];
-			content = html`Le nouveau compte a été vérifié, tu es authentifié(e) en tant que ${account}`;
-			break;
 		case irc.RPL_UMODEIS:
 			let mode = msg.params[1];
 			if (mode) {
@@ -517,41 +494,6 @@ class ProtocolHandlerNagger extends Component {
 	}
 }
 
-function AccountNagger({ server, onAuthClick, onRegisterClick }) {
-	let accDesc = "un compte sur ce serveur";
-	if (server.name) {
-		accDesc = "un compte sur " + server.name;
-	}
-
-	function handleAuthClick(event) {
-		event.preventDefault();
-		onAuthClick();
-	}
-	function handleRegisterClick(event) {
-		event.preventDefault();
-		onRegisterClick();
-	}
-
-	let msg = [html`
-		Tu n'es pas authentifié(e) sur ce serveur :
-		${" "}
-		<a href="#" onClick=${handleAuthClick}>connecte-toi</a>
-		${" "}
-	`];
-
-	if (server.supportsAccountRegistration) {
-		msg.push(html`ou <a href="#" onClick=${handleRegisterClick}>crée ${accDesc}</a>`);
-	} else {
-		msg.push(html`si tu as ${accDesc}`);
-	}
-
-	return html`
-		<div class="logline nag" role="listitem">
-			<${Timestamp}/> ${msg}
-		</div>
-	`;
-}
-
 class DateSeparator extends Component {
 	constructor(props) {
 		super(props);
@@ -620,19 +562,8 @@ export default class Buffer extends Component {
 		if (buf.type === BufferType.SERVER && server.isBouncer && !server.bouncerNetID) {
 			children.push(html`<${ProtocolHandlerNagger} bouncerName=${serverName}/>`);
 		}
-		if (buf.type === BufferType.SERVER && server.status === ServerStatus.REGISTERED && server.supportsSASLPlain && !server.account) {
-			children.push(html`
-				<${AccountNagger}
-					server=${server}
-					onAuthClick=${this.props.onAuthClick}
-					onRegisterClick=${this.props.onRegisterClick}
-				/>
-			`);
-		}
-
 		let onChannelClick = this.props.onChannelClick;
 		let onNickClick = this.props.onNickClick;
-		let onVerifyClick = this.props.onVerifyClick;
 		let props = this.props;
 
 		function createLogLine(msg) {
@@ -645,7 +576,6 @@ export default class Buffer extends Component {
 					redacted=${buf.redacted.has(msg.tags.msgid)}
 					onChannelClick=${onChannelClick}
 					onNickClick=${onNickClick}
-					onVerifyClick=${onVerifyClick}
 				/>
 			`;
 		}

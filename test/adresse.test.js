@@ -59,11 +59,9 @@ test("app.js : l'adresse ne passe que par lireAdresse, et le pseudo n'en vient j
 	assert.doesNotMatch(apres.slice(0, finHandleConfig), /connectParams\.nick\s*=/);
 });
 
-test("app.js : retour d'OAuth 2.0, seuls code, error et error_description sont lus", () => {
-	let bloc = APP.slice(APP.indexOf("config.server.auth === \"oauth2\""), APP.indexOf("this.exchangeOauth2Code(queryParams.code)"));
-	assert.match(bloc, /let queryParams = parserRecherche\(window\.location\.search\);/);
-	let lus = new Set([...APP.matchAll(/queryParams\.([a-zA-Z_]+)/g)].map((m) => m[1]));
-	assert.deepEqual([...lus].sort(), ["code", "error", "error_description"]);
+test("app.js : aucune autre lecture de la recherche (code, error d'OAuth 2.0 compris)", () => {
+	assert.equal(APP.split("window.location.search").length - 1, 1);
+	assert.doesNotMatch(APP, /URLSearchParams|searchParams/);
 });
 
 /* Le journal de débogage du client : AUTHENTICATE masqué. */

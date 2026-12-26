@@ -87,7 +87,6 @@
 	--danger-button-background: rgba(239, 68, 68, 0.18);
 	--danger-button-background-hover: rgba(239, 68, 68, 0.32);
 	--danger-button-border: rgba(248, 113, 113, 0.35);
-	--buffer-button-background-hover: rgba(34, 211, 238, 0.10);
 	--green: #4ade80;
 	--gray: var(--aura-text-dim);
 	--red: #fb7185;
@@ -878,48 +877,7 @@ button:active {
 	color: #ffd7dd;
 }
 
-/* ── Panneau « Qui est-ce ? » ────────────────────────────────────────── */
-
-.whois-panel {
-	position: fixed;
-	z-index: 70;
-	width: 300px;
-	padding: 6px 6px 10px;
-	border: 1px solid var(--aura-stroke);
-	border-radius: 10px;
-	background: rgba(12, 18, 32, 0.97);
-	backdrop-filter: blur(14px);
-	box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
-	font-size: 13px;
-}
-
-.whois-head {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 8px;
-	padding: 8px 10px 10px;
-	border-bottom: 1px solid var(--aura-stroke);
-	margin-bottom: 6px;
-}
-.whois-nick {
-	color: var(--aura-text);
-	font-size: 14px;
-	font-weight: 500;
-}
-.whois-close {
-	border: none;
-	background: transparent;
-	color: var(--aura-text-dim);
-	font-size: 17px;
-	line-height: 1;
-	padding: 0 2px;
-	cursor: pointer;
-}
-.whois-close:hover {
-	color: var(--aura-text);
-	transform: none;
-}
+/* ── « Qui est-ce ? », dans la fiche ─────────────────────────────────── */
 
 .whois-row {
 	display: flex;
@@ -946,18 +904,6 @@ button:active {
 	text-align: center;
 }
 
-/* ── Panneau « Qui est-ce ? » : ajustements ──────────────────────────── */
-
-.whois-panel {
-	width: 360px;
-	max-height: 70vh;
-	overflow-y: auto;
-	scrollbar-width: thin;
-}
-.whois-oper {
-	color: #fb7185;
-	font-weight: 500;
-}
 .whois-chans {
 	display: flex;
 	flex-wrap: wrap;
@@ -1302,8 +1248,7 @@ button:active {
 	#member-list li a {
 		font-size: 13.5px;
 	}
-	.chanlist-panel,
-	.whois-panel {
+	.chanlist-panel {
 		width: calc(100vw - 1.5rem);
 		max-width: none;
 	}
@@ -1330,9 +1275,6 @@ button:active {
 @media (max-width: 767px) {
 	.nick-menu {
 		z-index: 95;
-	}
-	.whois-panel {
-		z-index: 96;
 	}
 	#buffer-header {
 		grid-template-columns: auto auto 1fr auto;
@@ -1498,7 +1440,6 @@ form input[type="text"],
 form input[type="username"],
 form input[type="password"],
 form input[type="url"],
-form input[type="email"],
 form input[type="search"] {
 	color: var(--aura-text);
 	background: rgba(7, 11, 20, 0.6);
@@ -1509,7 +1450,6 @@ form input[type="text"]:focus,
 form input[type="username"]:focus,
 form input[type="password"]:focus,
 form input[type="url"]:focus,
-form input[type="email"]:focus,
 form input[type="search"]:focus {
 	outline: 0;
 	border-color: var(--aura-cyan);
@@ -2166,15 +2106,11 @@ ul.switcher-list li a.selected {
 	font-size: 13px;
 	line-height: 1.4;
 }
-.reglages-renvoi,
 .reglages-pied {
 	margin: 0;
 	padding: 10px 16px;
 	color: var(--aura-text-soft);
 	font-size: 12.5px;
-}
-.reglages-renvoi {
-	border-bottom: 1px solid var(--aura-stroke);
 }
 .reglages-pied {
 	color: var(--aura-text-dim);

@@ -358,8 +358,6 @@ export const State = {
 			users: new irc.CaseMapMap(null, irc.CaseMapping.RFC1459),
 			account: null,
 			oper: false, // +o de sa propre connexion (D-084)
-			supportsSASLPlain: false,
-			supportsAccountRegistration: false,
 			reliableUserAccounts: false,
 			statusMsg: null, // from ISUPPORT STATUSMSG
 			membershipModes: null, // from ISUPPORT PREFIX
@@ -482,8 +480,6 @@ export const State = {
 			};
 		case "CAP":
 			return updateServer({
-				supportsSASLPlain: client.supportsSASL("PLAIN"),
-				supportsAccountRegistration: client.caps.enabled.has("draft/account-registration"),
 				isBouncer: client.caps.enabled.has("soju.im/bouncer-networks"),
 			});
 		case irc.RPL_WELCOME:
@@ -498,12 +494,6 @@ export const State = {
 			return updateServer({ account: msg.params[2] });
 		case irc.RPL_LOGGEDOUT:
 			return updateServer({ account: null });
-		case "REGISTER":
-		case "VERIFY":
-			if (msg.params[0] === "SUCCESS") {
-				return updateServer({ account: msg.params[1] });
-			}
-			break;
 		case irc.RPL_NOTOPIC:
 			channel = msg.params[1];
 			return updateBuffer(channel, { topic: null });

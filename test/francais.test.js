@@ -25,11 +25,8 @@ const ANGLAIS = {
 	"keybindings.js": ["Mark all messages as read", "Jump to next buffer with activity", "Jump to the previous buffer", "Jump to the next buffer", "Switch to a buffer"],
 	"components/join-form.js": ["Channel:", ">Join<"],
 	"components/network-form.js": ["Remove network", "Auto-join channel", "Hostname:", "Advanced options", "Port:", "Network name:", "Nickname:", "Username:", "Real name:", "Server password:", "\"None\"", "Add network", "Save network"],
-	"components/auth-form.js": ["Username:", "Password:", ">Login<"],
-	"components/register-form.js": ["E-mail:", "(optional)", "Password:", ">Register<"],
-	"components/verify-form.js": ["Your account", "has been created", "Verification code:", "Verify account"],
-	"components/buffer.js": ["A new account has been created", "you are now authenticated as", "verify it", "an account on this server", " account\"", "You are unauthenticated", ">login<", ">register<", "if you have"],
-	"components/app.js": ["title=\"Login to", "Creating account…", "title=\"Register a new", "Verifying account…", "title=\"Verify "],
+	"components/buffer.js": [],
+	"components/app.js": [],
 };
 
 for (let [fichier, chaines] of Object.entries(ANGLAIS)) {

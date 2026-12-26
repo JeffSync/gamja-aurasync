@@ -1,6 +1,5 @@
 import * as irc from "../lib/irc.js";
 import Client from "../lib/client.js";
-import * as oauth2 from "../lib/oauth2.js";
 import Buffer from "./buffer.js";
 import BufferList from "./buffer-list.js";
 import BufferHeader from "./buffer-header.js";
@@ -9,9 +8,6 @@ import TeteColonne from "./tete-colonne.js";
 import JoinForm from "./join-form.js";
 import Help from "./help.js";
 import NetworkForm from "./network-form.js";
-import AuthForm from "./auth-form.js";
-import RegisterForm from "./register-form.js";
-import VerifyForm from "./verify-form.js";
 import SettingsForm from "./settings-form.js";
 import SwitcherForm from "./switcher-form.js";
 import Composer from "./composer.js";
@@ -51,7 +47,7 @@ import { premiereConfig, relireConfig, FIN_SESSION } from "../lib/identifiants.j
 import { tenirPresence } from "../lib/presence.js";
 import { creerCacheFiches } from "../lib/fiche.js";
 import { estServeur } from "../lib/serveur.js";
-import { lireAdresse, parserRecherche } from "../lib/adresse.js";
+import { lireAdresse } from "../lib/adresse.js";
 import { setup as setupKeybindings } from "../keybindings.js";
 import * as store from "../store.js";
 
@@ -324,10 +320,6 @@ export default class App extends Component {
 		this.handleNetworkRemove = this.handleNetworkRemove.bind(this);
 		this.showError = this.showError.bind(this);
 		this.handleDismissError = this.handleDismissError.bind(this);
-		this.handleAuthSubmit = this.handleAuthSubmit.bind(this);
-		this.handleRegisterSubmit = this.handleRegisterSubmit.bind(this);
-		this.handleVerifyClick = this.handleVerifyClick.bind(this);
-		this.handleVerifySubmit = this.handleVerifySubmit.bind(this);
 		this.handleOpenSettingsClick = this.handleOpenSettingsClick.bind(this);
 		this.handleSettingsChange = this.handleSettingsChange.bind(this);
 		this.handleSettingsDisconnect = this.handleSettingsDisconnect.bind(this);
@@ -362,7 +354,7 @@ export default class App extends Component {
 	 * - Default server URL constructed from the current URL location (this is
 	 *   done in fillConnectParams)
 	 */
-	async handleConfig(config) {
+	handleConfig(config) {
 		// Suspendu(e) : aucune connexion, l'ecran de fin
 		if (config.fin) {
 			this.setState({ loading: false, connectForm: false, fin: config.fin });
@@ -394,15 +386,6 @@ export default class App extends Component {
 
 		if (typeof config.server.ping === "number") {
 			connectParams.ping = config.server.ping;
-		}
-
-		if (connectParams.autoconnect && config.server.auth === "mandatory") {
-			console.error("Error in config.json: cannot set server.autoconnect = true and server.auth = \"mandatory\"");
-			connectParams.autoconnect = false;
-		}
-		if (config.server.auth === "oauth2" && (!config.oauth2 || !config.oauth2.url || !config.oauth2.client_id)) {
-			console.error("Error in config.json: server.auth = \"oauth2\" requires oauth2 settings");
-			config.server.auth = null;
 		}
 
 		let autoconnect = store.autoconnect.load();
@@ -445,10 +428,6 @@ export default class App extends Component {
 		// connect form.
 		if (typeof adresse.server === "string" && (!connectParams.url || !adresse.server)) {
 			connectParams.url = adresse.server;
-
-			// When using a custom server, some configuration options don't
-			// make sense anymore.
-			config.server.auth = null;
 		}
 		// Ni ?nick= (le pseudo est celui du compte, CGU § 7) ni ?channels=
 		// (D-065) : lib/adresse.js ne les lit pas
@@ -476,41 +455,6 @@ export default class App extends Component {
 			connectParams.nick = connectParams.nick.replace("*", placeholder);
 		}
 
-		if (config.server.auth === "oauth2" && !connectParams.saslOauthBearer) {
-			// Retour d'OAuth 2.0 seulement (gamja d'origine, inutilise par AuraSync)
-			let queryParams = parserRecherche(window.location.search);
-			if (queryParams.error) {
-				console.error("OAuth 2.0 authorization failed: ", queryParams.error);
-				this.setState({ fin: finEchec("Authentification refusée : " + (queryParams.error_description || queryParams.error)) });
-				return;
-			}
-
-			if (!queryParams.code) {
-				this.redirectOauth2Authorize();
-				return;
-			}
-
-			// Strip code from query params, to prevent page refreshes from
-			// trying to exchange the code again
-			let url = new URL(window.location.toString());
-			url.searchParams.delete("code");
-			url.searchParams.delete("state");
-			window.history.replaceState(null, "", url.toString());
-
-			let saslOauthBearer;
-			try {
-				saslOauthBearer = await this.exchangeOauth2Code(queryParams.code);
-			} catch (err) {
-				this.setState({ fin: finEchec(displayError(err)) });
-				return;
-			}
-
-			connectParams.saslOauthBearer = saslOauthBearer;
-
-			if (saslOauthBearer.username && !connectParams.nick) {
-				connectParams.nick = saslOauthBearer.username;
-			}
-		}
 		// Toujours, connexion memorisee comprise : la memoire ne rejoint
 		// plus de salon (buffersToRestore)
 		connectParams.autojoin = autojoin;
@@ -525,63 +469,6 @@ export default class App extends Component {
 			this.setState({ connectForm: false });
 			this.connect(connectParams);
 		}
-	}
-
-	async redirectOauth2Authorize() {
-		let serverMetadata;
-		try {
-			serverMetadata = await oauth2.fetchServerMetadata(this.config.oauth2.url);
-		} catch (err) {
-			console.error("Failed to fetch OAuth 2.0 server metadata:", err);
-			this.showError("Impossible de récupérer les informations du serveur d'authentification");
-			return;
-		}
-
-		oauth2.redirectAuthorize({
-			serverMetadata,
-			clientId: this.config.oauth2.client_id,
-			redirectUri: window.location.toString(),
-			scope: this.config.oauth2.scope,
-		});
-	}
-
-	async exchangeOauth2Code(code) {
-		let serverMetadata = await oauth2.fetchServerMetadata(this.config.oauth2.url);
-
-		let redirectUri = new URL(window.location.toString());
-		redirectUri.searchParams.delete("code");
-		redirectUri.searchParams.delete("state");
-
-		let data = await oauth2.exchangeCode({
-			serverMetadata,
-			redirectUri: redirectUri.toString(),
-			code,
-			clientId: this.config.oauth2.client_id,
-			clientSecret: this.config.oauth2.client_secret,
-		});
-
-		// TODO: handle expires_in/refresh_token
-		let token = data.access_token;
-
-		let username = null;
-		if (serverMetadata.introspection_endpoint) {
-			try {
-				let data = await oauth2.introspectToken({
-					serverMetadata,
-					token,
-					clientId: this.config.oauth2.client_id,
-					clientSecret: this.config.oauth2.client_secret,
-				});
-				username = data.username;
-				if (!username) {
-					console.warn("Username missing from OAuth 2.0 token introspection response");
-				}
-			} catch (err) {
-				console.warn("Failed to introspect OAuth 2.0 token:", err);
-			}
-		}
-
-		return { token, username };
 	}
 
 	showError(err) {
@@ -2762,99 +2649,6 @@ export default class App extends Component {
 		this.setState({ dialog: null, dialogData: null });
 	}
 
-	setDialogLoading(promise) {
-		const setLoading = (loading) => {
-			this.setState((state) => {
-				return { dialogData: { ...state.dialogData, loading } };
-			});
-		};
-
-		setLoading(true);
-		promise.finally(() => setLoading(false));
-	}
-
-	handleAuthClick(serverID) {
-		let client = this.clients.get(serverID);
-		this.openDialog("auth", { username: client.nick });
-	}
-
-	handleAuthSubmit(username, password) {
-		let serverID = State.getActiveServerID(this.state);
-		let client = this.clients.get(serverID);
-		let promise = client.authenticate("PLAIN", { username, password }).then(() => {
-			this.dismissDialog();
-
-			let firstClient = this.clients.values().next().value;
-			if (client !== firstClient) {
-				return;
-			}
-
-			let autoconnect = store.autoconnect.load();
-			if (!autoconnect) {
-				return;
-			}
-
-			console.log("Saving SASL PLAIN credentials");
-			autoconnect = {
-				...autoconnect,
-				saslPlain: { username, password },
-			};
-			store.autoconnect.put(autoconnect);
-		});
-		this.setDialogLoading(promise);
-	}
-
-	handleRegisterClick(serverID) {
-		let client = this.clients.get(serverID);
-		let emailRequired = client.checkAccountRegistrationCap("email-required");
-		this.openDialog("register", { emailRequired });
-	}
-
-	handleRegisterSubmit(email, password) {
-		let serverID = State.getActiveServerID(this.state);
-		let client = this.clients.get(serverID);
-		// TODO: show registration status (pending/error) in dialog
-		let promise = client.registerAccount(email, password).then((data) => {
-			this.dismissDialog();
-
-			if (data.verificationRequired) {
-				this.handleVerifyClick(data.account, data.message);
-			}
-
-			let firstClient = this.clients.values().next().value;
-			if (client !== firstClient) {
-				return;
-			}
-
-			let autoconnect = store.autoconnect.load();
-			if (!autoconnect) {
-				return;
-			}
-
-			console.log("Saving account registration credentials");
-			autoconnect = {
-				...autoconnect,
-				saslPlain: { username: data.account, password },
-			};
-			store.autoconnect.put(autoconnect);
-		});
-		this.setDialogLoading(promise);
-	}
-
-	handleVerifyClick(account, message) {
-		this.openDialog("verify", { account, message });
-	}
-
-	handleVerifySubmit(code) {
-		let serverID = State.getActiveServerID(this.state);
-		let client = this.clients.get(serverID);
-		// TODO: display verification status (pending/error) in dialog
-		let promise = client.verifyAccount(this.state.dialogData.account, code).then(() => {
-			this.dismissDialog();
-		});
-		this.setDialogLoading(promise);
-	}
-
 	handleAddNetworkClick() {
 		this.openDialog("network");
 	}
@@ -3338,7 +3132,6 @@ export default class App extends Component {
 
 		let dialog = null;
 		let dialogData = this.state.dialogData || {};
-		let dialogBody;
 		switch (this.state.dialog) {
 		case "network":
 			let isNew = !dialogData.id;
@@ -3373,48 +3166,6 @@ export default class App extends Component {
 			dialog = html`
 				<${Dialog} title="Rejoindre un salon" onDismiss=${this.dismissDialog}>
 					<${JoinForm} channel=${dialogData.channel} onSubmit=${this.handleJoinSubmit}/>
-				</>
-			`;
-			break;
-		case "auth":
-			if (dialogData.loading) {
-				dialogBody = html`<p>Logging in…</p>`;
-			} else {
-				dialogBody = html`
-					<${AuthForm} username=${dialogData.username} onSubmit=${this.handleAuthSubmit}/>
-				`;
-			}
-			dialog = html`
-				<${Dialog} title="Connexion à ${getServerName(activeServer, activeBouncerNetwork)}" onDismiss=${this.dismissDialog}>
-					${dialogBody}
-				</>
-			`;
-			break;
-		case "register":
-			if (dialogData.loading) {
-				dialogBody = html`<p>Création du compte…</p>`;
-			} else {
-				dialogBody = html`
-					<${RegisterForm} emailRequired=${dialogData.emailRequired} onSubmit=${this.handleRegisterSubmit}/>
-				`;
-			}
-			dialog = html`
-				<${Dialog} title="Créer un compte sur ${getServerName(activeServer, activeBouncerNetwork)}" onDismiss=${this.dismissDialog}>
-					${dialogBody}
-				</>
-			`;
-			break;
-		case "verify":
-			if (dialogData.loading) {
-				dialogBody = html`<p>Vérification du compte…</p>`;
-			} else {
-				dialogBody = html`
-					<${VerifyForm} account=${dialogData.account} message=${dialogData.message} onSubmit=${this.handleVerifySubmit}/>
-				`;
-			}
-			dialog = html`
-				<${Dialog} title="Vérifier le compte sur ${getServerName(activeServer, activeBouncerNetwork)}" onDismiss=${this.dismissDialog}>
-					${dialogBody}
 				</>
 			`;
 			break;
@@ -3609,9 +3360,6 @@ export default class App extends Component {
 						settings=${this.state.settings}
 						onChannelClick=${this.handleChannelClick}
 						onNickClick=${this.handleNickClick}
-						onAuthClick=${() => this.handleAuthClick(activeBuffer.server)}
-						onRegisterClick=${() => this.handleRegisterClick(activeBuffer.server)}
-						onVerifyClick=${this.handleVerifyClick}
 						onNotifActiver=${this.handleNotifActiver}
 						onNotifRefuser=${this.handleNotifRefuser}
 					/>
@@ -3620,10 +3368,8 @@ export default class App extends Component {
 			${memberList}
 			<${Composer}
 				ref=${this.composer}
-				client=${activeClient}
 				readOnly=${composerReadOnly}
 				onSubmit=${this.handleComposerSubmit}
-				onError=${this.showError}
 				autocomplete=${this.autocomplete}
 				commandOnly=${commandOnly}
 				maxLen=${privmsgMaxLen}
