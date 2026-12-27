@@ -10,12 +10,12 @@ import assert from "node:assert/strict";
 import App from "../components/app.js";
 import Attente, { DELAI_AFFICHAGE } from "../components/attente.js";
 import Client from "../lib/client.js";
-import Composer from "../components/composer.js";
 import { DELAI_OUVERTURE, DELAI_ENREGISTREMENT, finEchec } from "../lib/connexion.js";
 import { premiereConfig, FIN_SESSION } from "../lib/identifiants.js";
 
 const SANS_REPONSE = "Le t'Chat ne répond pas, nouvel essai…";
 const PERDUE = "Connexion perdue, reconnexion…";
+const SANS_IDENTIFICATION = "Le t'Chat ne peut pas t'identifier pour le moment. Nouvel essai automatique…";
 
 class FakeWebSocket {
 	static OPEN = 1;
@@ -171,6 +171,57 @@ test("reconnexion dont l'ouverture ne répond pas : même délai, « connexion p
 	assert.equal(FakeWebSocket.derniere.motDePasse(), "mdp-3");
 });
 
+/* Anope arrete ou delie : UnrealIRCd retire « sasl » de ses capacites, et garde
+ * sans un mot, jusqu'a son propre delai, un client qui n'est pas identifie. */
+const SANS_SASL = ":irc.aurasync.fr CAP * LS :echo-message server-time";
+
+test("le serveur ne propose plus l'identification : dit aussitôt, puis un essai avec un mot de passe relu", async () => {
+	let { client, erreurs, ws } = entrer();
+	ws.ouvrir();
+	ws.recevoir(SANS_SASL);
+	assert.deepEqual(erreurs, [SANS_IDENTIFICATION]);
+	assert.equal(ws.readyState, 3, "rien à attendre de cette connexion");
+	assert.ok(!ws.envoyes.some((l) => /^CAP (REQ|END)/.test(l)), "ni demande ni entrée sans identification");
+	assert.equal(client.status, Client.Status.DISCONNECTED);
+	assert.equal(client.autoReconnect, true);
+	await avancer(10 * 1000);
+	assert.equal(FakeWebSocket.toutes.length, 2);
+	FakeWebSocket.derniere.accueillir();
+	assert.equal(FakeWebSocket.derniere.motDePasse(), "mdp-2");
+	assert.equal(client.status, Client.Status.REGISTERED);
+	assert.deepEqual(erreurs, [SANS_IDENTIFICATION]);
+});
+
+test("identification absente, puis config.json en panne : la même phrase ; une ouverture muette : l'autre", async () => {
+	let { client, erreurs, ws } = entrer();
+	let relire = client.params.relireIdentifiants;
+	client.params.relireIdentifiants = async () => ({ panne: true });
+	ws.ouvrir();
+	ws.recevoir(SANS_SASL);
+	await avancer(10 * 1000);
+	assert.equal(FakeWebSocket.toutes.length, 1);
+	assert.deepEqual(erreurs, [SANS_IDENTIFICATION, SANS_IDENTIFICATION]);
+	client.params.relireIdentifiants = relire;
+	await avancer(30 * 1000);
+	assert.equal(FakeWebSocket.toutes.length, 2);
+	await avancer(DELAI_OUVERTURE);
+	assert.deepEqual(erreurs, [SANS_IDENTIFICATION, SANS_IDENTIFICATION, SANS_REPONSE]);
+});
+
+test("identification absente à la reconnexion : la même phrase, et le retour seul", async () => {
+	let { client, erreurs, ws } = entrer();
+	ws.accueillir();
+	await avancer(60 * 1000);
+	ws.emettre("close", { code: 1006 });
+	await avancer(10 * 1000);
+	FakeWebSocket.derniere.ouvrir();
+	FakeWebSocket.derniere.recevoir(SANS_SASL);
+	assert.deepEqual(erreurs, [PERDUE, SANS_IDENTIFICATION]);
+	await avancer(30 * 1000);
+	FakeWebSocket.derniere.accueillir();
+	assert.equal(client.status, Client.Status.REGISTERED);
+});
+
 test("un serveur toujours muet : jamais 4 connexions en 60 s, au plus une toutes les 10 min ensuite", async () => {
 	entrer();
 	for (let t = 0; t < 60 * 60; t++) {
@@ -210,6 +261,23 @@ test("premiereConfig : une panne à la fois au calendrier, ou dès le retour du 
 	await avancer(10 * 60 * 1000);
 	assert.equal(appels, 4);
 
+	// « Réessayer » : tout de suite, et l'ancienne attente ne compte plus
+	appels = 1;
+	let essayer;
+	premiereConfig(async () => {
+		let [status, corps] = suite[appels++];
+		return { status, json: async () => corps };
+	}, (reessayer) => {
+		essayer = reessayer;
+	});
+	await souffler();
+	assert.equal(appels, 2);
+	essayer();
+	await souffler();
+	assert.equal(appels, 3);
+	await avancer(10 * 1000);
+	assert.equal(appels, 3, "l'essai suivant attend son propre délai");
+
 	let demandes = [];
 	let fini = await premiereConfig(async (url) => {
 		demandes.push(url);
@@ -237,34 +305,56 @@ function rendreApp(etat) {
 	return noeuds(app.render());
 }
 
-test("avant la première connexion : l'attente, la bannière s'il y a panne, jamais de saisie", () => {
+test("avant la première connexion : l'attente, la phrase s'il y a panne, jamais de saisie", () => {
 	for (let etat of [{ loading: true, connectForm: true }, { loading: false }]) {
 		let calme = rendreApp(etat);
-		assert.deepEqual(calme.map((n) => [n.type, n.props.panne]), [[Attente, false]]);
-		let panne = rendreApp({ ...etat, error: SANS_REPONSE });
-		assert.equal(panne[0].type, Attente, "même place : l'attente ne repart pas de zéro");
-		assert.equal(panne[0].props.panne, true);
-		assert.ok(panne.some((n) => n.props.id === "error-msg"));
-		assert.ok(!panne.some((n) => n.type === Composer));
+		assert.deepEqual(calme.map((n) => [n.type, n.props.panne]), [[Attente, null]]);
+		let panne = rendreApp({ ...etat, error: SANS_IDENTIFICATION });
+		assert.deepEqual(panne.map((n) => [n.type, n.props.panne]), [[Attente, SANS_IDENTIFICATION]], "même place, sans bannière en double");
 	}
 	let fin = finEchec("Refusé.");
 	assert.equal(rendreApp({ loading: true, fin })[0].props.titre, "Connexion impossible");
 });
 
+test("« Réessayer » : config.json, ou la connexion si elle est tombée ; jamais par-dessus un essai en cours", () => {
+	let faits = [];
+	let app = Object.create(App.prototype);
+	app.dismissError = () => faits.push("phrase effacée");
+	app.clients = new Map();
+	app.reessayerConfig = () => faits.push("config");
+	app.handleReessayer();
+	assert.deepEqual(faits.splice(0), ["phrase effacée", "config"]);
+	let client = { status: Client.Status.DISCONNECTED, reconnecterFrais: () => faits.push("connexion") };
+	app.clients.set(1, client);
+	app.handleReessayer();
+	assert.deepEqual(faits.splice(0), ["phrase effacée", "connexion"]);
+	client.status = Client.Status.CONNECTING;
+	app.handleReessayer();
+	assert.deepEqual(faits, ["phrase effacée"]);
+});
+
 test("l'attente ne paraît qu'au bout d'une seconde, ou aussitôt en panne", () => {
 	let rendu = (attente) => noeuds(attente.render());
-	let attente = new Attente({ panne: false });
-	attente.props = { panne: false };
+	let attente = new Attente({ panne: null });
+	attente.props = { panne: null };
 	attente.setState = (maj) => Object.assign(attente.state, maj);
 	attente.componentDidMount();
 	assert.equal(rendu(attente).length, 1, "le fond seul");
 	mock.timers.tick(DELAI_AFFICHAGE - 1);
 	assert.equal(rendu(attente).length, 1);
-	attente.props = { panne: true };
-	assert.ok(rendu(attente).some((n) => n.type === "h1"));
-	attente.props = { panne: false };
+	let essais = 0;
+	attente.props = { panne: SANS_IDENTIFICATION, onReessayer: () => essais++ };
+	let enPanne = rendu(attente);
+	assert.ok(enPanne.some((n) => n.type === "h1"));
+	assert.equal(enPanne.find((n) => n.props.role === "alert").props.children, SANS_IDENTIFICATION);
+	let bouton = enPanne.find((n) => n.type === "button");
+	assert.equal(bouton.props.children, "Réessayer");
+	bouton.props.onClick();
+	assert.equal(essais, 1);
+	attente.props = { panne: null };
 	mock.timers.tick(1);
 	let liste = rendu(attente);
 	assert.equal(liste.find((n) => n.type === "h1").props.children, "Connexion au t'Chat…");
+	assert.ok(!liste.some((n) => n.type === "button" || n.props.role === "alert"));
 	assert.equal(liste[0].props["aria-live"], "polite");
 });

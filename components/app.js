@@ -322,6 +322,7 @@ export default class App extends Component {
 		this.handleDismissError = this.handleDismissError.bind(this);
 		this.handleOpenSettingsClick = this.handleOpenSettingsClick.bind(this);
 		this.handleSettingsChange = this.handleSettingsChange.bind(this);
+		this.handleReessayer = this.handleReessayer.bind(this);
 		this.handleSettingsDisconnect = this.handleSettingsDisconnect.bind(this);
 		this.handleSwitchSubmit = this.handleSwitchSubmit.bind(this);
 		this.handleWindowFocus = this.handleWindowFocus.bind(this);
@@ -331,7 +332,10 @@ export default class App extends Component {
 
 		this.bufferStore = new store.Buffer();
 
-		premiereConfig(chercher, () => this.showError(SANS_REPONSE)).then((lu) => {
+		premiereConfig(chercher, (reessayer) => {
+			this.reessayerConfig = reessayer;
+			this.showError(SANS_REPONSE);
+		}).then((lu) => {
 			this.dismissError();
 			// Session finie : comme une reponse sans identifiants, l'ecran
 			// SANS_IDENTIFIANTS, qui mene a la page du t'Chat du site
@@ -1017,6 +1021,17 @@ export default class App extends Component {
 
 		if (params.autojoin.length > 0) {
 			this.switchToChannel = params.autojoin[0];
+		}
+	}
+
+	/* « Réessayer » de l'attente : config.json tant qu'il manque, puis la connexion. */
+	handleReessayer() {
+		this.dismissError();
+		let [client] = this.clients.values();
+		if (!client) {
+			this.reessayerConfig();
+		} else if (client.status === Client.Status.DISCONNECTED) {
+			client.reconnecterFrais();
 		}
 	}
 
@@ -3026,9 +3041,10 @@ export default class App extends Component {
 		if (this.state.fin) {
 			return html`<${Ecran} ...${this.state.fin}/>`;
 		}
-		// config.json en route, puis la premiere connexion : une seule attente
+		// config.json en route, puis la premiere connexion : une seule attente,
+		// qui porte la phrase d'une panne (pas de banniere)
 		if (this.state.loading || (!this.state.connectForm && !this.state.dejaConnecte)) {
-			return html`<${Attente} panne=${Boolean(this.state.error)}/>${this.banniere()}`;
+			return html`<${Attente} panne=${this.state.error} onReessayer=${this.handleReessayer}/>`;
 		}
 		// Plus de formulaire de connexion : tout passe par SASL (D-056). Cet
 		// ecran remplace celui de Gamja quand le t'Chat n'a pas d'identifiants
