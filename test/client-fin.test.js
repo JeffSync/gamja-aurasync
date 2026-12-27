@@ -438,3 +438,16 @@ test("433 après une coupure : l'ancienne connexion encore au serveur, on réess
 	assert.equal(journal.fins[0].titre, "Déjà connecté(e)");
 	assert.equal(client.autoReconnect, false);
 });
+
+test("join : un salon ferme par la porte du serveur (448) rend la main, avec sa phrase", async () => {
+	let { client, ws } = nouveauClient();
+	ws.recevoir(S + " 001 Kahen :Welcome");
+	let issue = null;
+	client.join("#équipe").then(() => (issue = "entre"), (err) => (issue = displayError(err)));
+	ws.recevoir(S + " 448 Kahen #ailleurs :Cannot join channel: Ce salon est sur invitation.");
+	await microtaches();
+	assert.equal(issue, null, "le refus d'un autre salon n'est pas le sien");
+	ws.recevoir(S + " 448 Kahen #équipe :Cannot join channel: Ce salon est sur invitation.");
+	await microtaches();
+	assert.equal(issue, "Ce salon est sur invitation.");
+});

@@ -8,6 +8,9 @@
 
 import { test, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
 	translateError, translateClosing, translateKickReason, analyseKick, translateClientError,
 	isRefusal, REPLI_ERREUR, REPLI_FIN, MOTIF_NON_PRECISE as MOTIF, CONNEXION_PERDUE, MESSAGES, MOTIFS as TABLE,
@@ -57,6 +60,8 @@ const MOTIFS = [
 	["972", "Command blocked: " + NOTRE_RAISON, NOTRE_RAISON],
 	["972", "Message rejected, your IRC client MUST use UTF-8 encoding on this network", "Message refusé : il contient des caractères non pris en charge."],
 	["974", "You are not an IRC operator", "Ce réglage est réservé à l'équipe du t'Chat."],
+	["448", "Cannot join channel: Ce salon est sur invitation.", "Ce salon est sur invitation."],
+	["448", "Cannot join channel: Channel name is too long", "Ce nom de salon n'est pas valide."],
 	["974", "+i must be set", "Ce réglage demande que le salon soit sur invitation."],
 	["696", "Channel key contains forbidden characters or is too long", "La clé du salon contient des caractères interdits, ou elle est trop longue."],
 	["696", "Channel limit (+l) needs to be a positive number", "La limite du salon doit être un nombre positif."],
@@ -119,6 +124,33 @@ test("notre spamfilter s'affiche sans le prefixe « Message blocked: »", () => 
 test("474 a la forme neutre, 520 reste « sur invitation »", () => {
 	assert.equal(translateError("474", "Cannot join channel (+b)"), "Tu ne peux pas rejoindre ce salon car tu es banni(e).");
 	assert.equal(translateError("520", "Cannot join channel #equipe (IRCops only)"), "Ce salon est sur invitation.");
+});
+
+/* 448 (join.c, channel.c, 6.2.8) : la porte des salons. La raison est la
+ * notre, on la montre nue ; les autres viennent du serveur, en anglais. */
+test("448 : la phrase de la porte des salons, nue ; le reste en francais", () => {
+	assert.equal(translateError("448", "Cannot join channel: Ce salon est sur invitation."), "Ce salon est sur invitation.");
+	assert.equal(translateError("448", "Cannot join channel: " + MESSAGES["403"]), MESSAGES["403"], "la meme que pour un salon absent");
+	for (let raison of [
+		"Channel name must start with a hash mark (#)", "Channel name is too long",
+		"Channel name contains illegal characters (must be ASCII)", "Channel name contains illegal characters (must be valid UTF8)",
+	]) {
+		assert.equal(translateError("448", "Cannot join channel: " + raison), MESSAGES["476"], raison);
+	}
+	assert.equal(journal.mock.callCount(), 0);
+	assert.equal(translateError("448", "Cannot join channel: Reserved for IRC staff"), "Tu ne peux pas rejoindre ce salon.");
+	assert.equal(journal.mock.callCount(), 1, "raison inconnue : une trace");
+});
+
+const PORTE = path.join(process.env.AURASYNC_DEPOT
+	|| path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../aurasync"), "deploy/unrealircd/salons.conf");
+test("les phrases de deploy/unrealircd/salons.conf s'affichent telles quelles", { skip: existsSync(PORTE) ? false : "depot aurasync introuvable" }, () => {
+	let raisons = new Set([...readFileSync(PORTE, "utf8").matchAll(/reason "([^"]+)"/g)].map((m) => m[1]));
+	assert.equal(raisons.size, 2);
+	for (let raison of raisons) {
+		assert.equal(translateError("448", "Cannot join channel: " + raison), raison);
+	}
+	assert.equal(journal.mock.callCount(), 0);
 });
 
 test("un code connu sans motif garde sa traduction, sans journal", () => {
