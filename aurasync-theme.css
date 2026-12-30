@@ -102,6 +102,12 @@ body {
 	background: var(--aura-bg);
 }
 
+/* Les liens : messages, sujet, accueil, fenetres (D-099). Le vert de gamja
+   reste aux rangs et aux etats. Visites et survoles gardent ce cyan. */
+a {
+	color: var(--aura-cyan);
+}
+
 /* Orbes aurora fixes derriere l'interface (statiques : pas de cout GPU au scroll) */
 body::before,
 body::after {

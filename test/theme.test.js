@@ -550,6 +550,29 @@ test("polices du site servies par le fork, avec leur licence, sans « Inter »",
 	assert.match(resoudre(declsTheme("body").get("font-family")), /^"Hanken Grotesk Variable"/);
 });
 
+test("liens cyan, visites et survoles compris, lisibles sur chaque fond (D-099)", () => {
+	assert.equal(declsTheme("a").get("color"), "var(--aura-cyan)");
+	let etats = [...regleStyle, ...regleTheme].filter((r) => r.selecteurs.some((x) => /^a:(visited|hover|link|active|focus)/.test(x)) && r.decls.has("color"));
+	assert.deepEqual(etats, [], "un etat de lien change de couleur");
+	// Rien ne reprend la main sur le lien d'un message, du sujet ou de l'accueil
+	let plus = [...regleStyle, ...regleTheme].filter((r) => r.decls.has("color") && r.selecteurs.some((x) => /(\.logline|\.accueil|\.description|#buffer(?!-))[^,]* a$/.test(x)));
+	assert.deepEqual(plus.flatMap((r) => r.selecteurs), []);
+	let lien = couleur(ETAT("a", "color")).rgb;
+	let sujet = ETAT("#buffer-header .description", "background");
+	for (let [quoi, fond] of [
+		["un message", couleur(FOND_FIL).rgb],
+		["une ligne qui te mentionne", FOND_MENTION],
+		["l'accueil du salon", sur(ETAT("#buffer .logline.accueil", "background"), FOND_FIL)],
+		["le sujet", sur(sujet, FOND_FIL)],
+		["le sujet, sous l'orbe", sur(sujet, FOND_BARRE)],
+	]) {
+		auMoins(lien, fond, 4.5, `un lien dans ${quoi}`);
+	}
+	// Le vert reste a ce qu'il disait : un rang, une presence
+	assert.equal(ETAT(".membership.halfop", "color"), "var(--green)");
+	assert.match(STYLE, /#buffer-header \.status-here \{\s*color: var\(--green\);/);
+});
+
 test("logo de base du site, recadre, dans un cadre degrade ; icone maskable declaree", () => {
 	let logo = declsTheme("#aurasync-logo");
 	assert.match(logo.get("background"), /url\("\.\/logo-site\.png"\) center \/ auto 54px/);
