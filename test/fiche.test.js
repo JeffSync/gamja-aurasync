@@ -48,7 +48,7 @@ test("cas 1, moi : « Mon profil », et rien d'autre", () => {
 	let c = cas({ ...PROFIL, moi: true, prive: true });
 	assert.equal(c.titre, "Kahen L.");
 	assert.equal(c.pseudo, "@Kahen");
-	assert.deepEqual(c.lien, { texte: "Mon profil", href: "/u/Kahen" });
+	assert.deepEqual(c.lien, { texte: "Mon profil", href: "/profil/Kahen" });
 	assert.deepEqual(c.actions, []);
 	assert.equal(c.moderation, false);
 	assert.equal(c.sousNote, null, "le statut du profil n'est plus affiché");
@@ -63,7 +63,7 @@ test("cas 2, profil public : avatar, nom, rôle, « Voir le profil », message, 
 	assert.equal(c.role.teinte, "#6ee7b7");
 	assert.equal(c.note, null);
 	assert.equal(c.sousNote, null, "l'API envoie le statut, la fiche ne l'affiche plus");
-	assert.deepEqual(c.lien, { texte: "Voir le profil", href: "/u/Kahen" });
+	assert.deepEqual(c.lien, { texte: "Voir le profil", href: "/profil/Kahen" });
 	assert.deepEqual(c.actions, ["query", "mention"]);
 	assert.equal(c.moderation, true);
 	assert.deepEqual(c.avatar, { genre: "image", src: "/uploads/avatars/k.webp", lettre: "K" });
@@ -75,7 +75,7 @@ test("cas 3, profil privé : ni « Profil privé » ni statut, mêmes actions", 
 	let c = cas({ ...PROFIL, prive: true, statut: "ne doit pas sortir" });
 	assert.equal(c.note, null);
 	assert.equal(c.sousNote, null);
-	assert.deepEqual(c.lien, { texte: "Voir le profil", href: "/u/Kahen" });
+	assert.deepEqual(c.lien, { texte: "Voir le profil", href: "/profil/Kahen" });
 	assert.deepEqual(c.actions, ["query", "mention"]);
 });
 
@@ -83,7 +83,7 @@ test("cas 4, je l'ai bloqué(e) : initiale neutre, « Tu as bloqué cette person
 	let c = cas({ kind: "bloque_par_moi", pseudo: "Kahen" });
 	assert.equal(c.titre, "Kahen");
 	assert.equal(c.note, "Tu as bloqué cette personne");
-	assert.deepEqual(c.lien, { texte: "Voir le profil", href: "/u/Kahen" });
+	assert.deepEqual(c.lien, { texte: "Voir le profil", href: "/profil/Kahen" });
 	assert.deepEqual(c.actions, ["mention"]);
 	assert.equal(c.moderation, true);
 	assert.deepEqual(c.avatar, { genre: "neutre", lettre: "K" });
@@ -303,7 +303,7 @@ test("fiche rendue : avatar 64, nom, @pseudo, insigne du rôle, rang, lien relat
 		assert.ok(!rendre({ etat: { fiche: card } }).some((n) => classe(n) === "av-aura"), card.kind);
 	}
 	let lien = tout.find((n) => n.type === "a");
-	assert.equal(lien.props.href, "/u/Kahen");
+	assert.equal(lien.props.href, "/profil/Kahen");
 	assert.equal(lien.props.target, "_blank");
 	assert.equal(lien.props.rel, "noopener");
 	assert.match(texte(tout.find((n) => classe(n) === "fiche-actions")), /Voir le profil.*Message privé.*Mentionner/);
