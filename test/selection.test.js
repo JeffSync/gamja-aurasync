@@ -453,7 +453,7 @@ test("barre latérale : catalogue de l'API, icônes du t'Chat, salons de l'équi
 
 test("aurasync-channels.js : plus aucun libellé de salon du catalogue écrit en dur", () => {
 	let src = readFileSync(new URL("../components/aurasync-channels.js", import.meta.url), "utf8");
-	for (let libelle of ["Bourgogne-Franche-Comté", "Pays de la Loire", "Provence-Alpes", "Spiritualité", "Actualité", "Cinéma", "Principaux\""]) {
+	for (let libelle of ["Bourgogne-Franche-Comté", "Pays de la Loire", "Provence-Alpes", "Bien-être", "Actualité", "Cinéma", "Principaux\""]) {
 		assert.ok(!src.includes(libelle), libelle);
 	}
 });

@@ -438,18 +438,18 @@ test("icones : une seule variable bascule entre les deux variantes", () => {
 	assert.equal(declsTheme(".chan-icon").get("width"), "20px");
 });
 
-test("icones : traces de pulse, triangle, trophy et chain, une icone par salon", () => {
+test("icones : traces de pulse, leaf, trophy et chain, une icone par salon", () => {
 	channels.setCatalogue(lireCatalogue({
 		categories: [
 			{ id: "principaux", label: "Salons principaux", channels: [{ name: "#AuraSync" }, { name: "#aide" }] },
-			{ id: "thematiques", label: "Thématiques", channels: [{ name: "#politique" }, { name: "#sports" }, { name: "#cinéma" }, { name: "#addictions" }] },
+			{ id: "thematiques", label: "Thématiques", channels: [{ name: "#bien-être" }, { name: "#sports" }, { name: "#cinéma" }, { name: "#addictions" }] },
 			{ id: "regions", label: "Régions", channels: [{ name: "#bretagne" }, { name: "#île-de-france" }] },
 		],
 		selection: [],
 	}));
 	let icone = (n) => channels.channelMeta(n).icon;
 	assert.equal(icone("#AuraSync"), "pulse");
-	assert.equal(icone("#politique"), "triangle");
+	assert.equal(icone("#bien-être"), "leaf");
 	assert.equal(icone("#sports"), "trophy");
 	assert.equal(icone("#addictions"), "chain");
 	assert.equal(icone("#cinéma"), "movie");
@@ -457,7 +457,7 @@ test("icones : traces de pulse, triangle, trophy et chain, une icone par salon",
 	assert.equal(icone("#bretagne"), "pin");
 	assert.equal(icone("#île-de-france"), "pin");
 	assert.equal(icone("#administration"), "shield");
-	for (let nom of ["pulse", "triangle", "trophy", "chain"]) {
+	for (let nom of ["pulse", "leaf", "trophy", "chain"]) {
 		assert.ok(channels.ICONS[nom].length > 0);
 		for (let d of channels.ICONS[nom]) {
 			assert.match(d, /^M[\d.\s,a-zA-Z-]+$/);

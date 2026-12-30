@@ -48,8 +48,6 @@ const ICONS = {
 		"M3.5 6h13.5v13.5H3.5z", "M17 9.5h3.5v7.6a2.4 2.4 0 01-3.5 2.1",
 		"M6.5 9.5h7.5", "M6.5 12.8h7.5", "M6.5 16h4.5",
 	],
-	// Un triangle simple, pour #politique (D-071, lot 4e ; avant, une urne)
-	triangle: ["M12 4.4l8.6 15H3.4z"],
 	desktop: ["M3.5 5.2h17v11.2h-17z", "M9.2 20.2h5.6", "M12 16.4v3.8"],
 	music: [
 		"M9.6 17.2a2.8 2.8 0 11-5.6 0 2.8 2.8 0 015.6 0z",
@@ -94,37 +92,22 @@ const ICONS = {
 		"M13.55 6.85L12.4 6.15",
 		"M17.72 12.75L18.18 14",
 	],
-	// La graine de vie, sept cercles, pour #spiritualite (D-073). La fleur
-	// de vie reste l'insigne du Fondateur.
-	spark: [
-		"M7.1 12a4.9 4.9 0 1 0 9.8 0a4.9 4.9 0 1 0 -9.8 0z",
-		"M7.1 16.9a4.9 4.9 0 1 0 9.8 0a4.9 4.9 0 1 0 -9.8 0z",
-		"M2.86 14.45a4.9 4.9 0 1 0 9.8 0a4.9 4.9 0 1 0 -9.8 0z",
-		"M2.86 9.55a4.9 4.9 0 1 0 9.8 0a4.9 4.9 0 1 0 -9.8 0z",
-		"M7.1 7.1a4.9 4.9 0 1 0 9.8 0a4.9 4.9 0 1 0 -9.8 0z",
-		"M11.34 9.55a4.9 4.9 0 1 0 9.8 0a4.9 4.9 0 1 0 -9.8 0z",
-		"M11.34 14.45a4.9 4.9 0 1 0 9.8 0a4.9 4.9 0 1 0 -9.8 0z",
-	],
+	// Une feuille, sa nervure et sa tige, pour #bien-etre (D-098)
+	leaf: ["M6.7 17.3C2.6 10.7 7.6 4.3 19.8 4.2C19.7 16.4 13.3 21.4 6.7 17.3z", "M3.8 20.2L13.6 10.4"],
 	pin: ["M12 20.8s5.9-5.8 5.9-10a5.9 5.9 0 10-11.8 0c0 4.2 5.9 10 5.9 10z", "M12 13.1a2.3 2.3 0 100-4.6 2.3 2.3 0 000 4.6z"],
 	chat: ["M4 5.4h16v10.2H9.4L5.2 19v-3.4H4z", "M8 9h8", "M8 12h5"],
 	hash: ["M9.2 4.2L7.4 19.8", "M16.6 4.2l-1.8 15.6", "M4.6 9h15", "M4 15h15"],
 };
 
-/* Epaisseur propre a une icone, en fraction du trait commun (D-073) : un
-   nombre pour tous ses traces, un tableau trace par trace. La graine de vie
-   se bouche au trait commun ; les eclats de la chaine sont plus fins que
-   ses maillons. Le trait commun vient du theme (--epaisseur-icone). */
+/* Epaisseur propre a une icone, en fraction du trait commun (D-073) :
+   un tableau, trace par trace. Les eclats de la chaine sont plus fins que ses
+   maillons. Le trait commun vient du theme (--epaisseur-icone). */
 const ICON_TRAITS = {
-	spark: 0.62,
 	chain: [1, 1, 1, 0.74, 0.74],
 };
 
 function traitIcone(iconName, i) {
-	let t = ICON_TRAITS[iconName];
-	if (t === undefined) {
-		return 1;
-	}
-	return typeof t === "number" ? t : (t[i] ?? 1);
+	return ICON_TRAITS[iconName]?.[i] ?? 1;
 }
 
 /* Icone par salon (cle SANS ACCENT), puis par categorie. */
@@ -136,14 +119,13 @@ const ICONES_SALONS = {
 	aide: "lifebuoy",
 	abus: "flag",
 	actualite: "news",
-	politique: "triangle",
 	informatique: "desktop",
 	musique: "music",
 	cinema: "movie",
 	jeux: "gamepad",
 	sports: "trophy",
 	addictions: "chain",
-	spiritualite: "spark",
+	"bien-etre": "leaf",
 };
 const ICONES_CATEGORIES = { regions: "pin" };
 
