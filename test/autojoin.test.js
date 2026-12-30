@@ -8,7 +8,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
 	ONE_SHOT_KEY,
-	ONE_SHOT_CHANNELS,
 	configAutojoin,
 	takeOneShot,
 	connectAutojoin,
@@ -40,11 +39,18 @@ test("cle a usage unique : lue puis effacee", () => {
 	assert.deepEqual(takeOneShot(() => s), []);
 });
 
-test("cle a usage unique : seulement les salons jamais enregistres", () => {
-	assert.deepEqual(ONE_SHOT_CHANNELS, ["#addictions"]);
-	let s = memoire({ [ONE_SHOT_KEY]: JSON.stringify(["#administration", "#jeux", "#ADDICTIONS", 4]) });
-	assert.deepEqual(takeOneShot(() => s), ["#addictions"]);
-	assert.deepEqual(takeOneShot(() => memoire({ [ONE_SHOT_KEY]: JSON.stringify(["#équipe"]) })), []);
+test("cle a usage unique : tout salon bien forme, accents composes (D-099)", () => {
+	let lire = (...noms) => takeOneShot(() => memoire({ [ONE_SHOT_KEY]: JSON.stringify(noms) }));
+	assert.deepEqual(lire("#addictions"), ["#addictions"]);
+	assert.deepEqual(lire("#jeux", 4, null, "#bien-e\u0302tre"), ["#jeux", "#bien-\u00eatre"]);
+	assert.deepEqual(lire("#bourgogne-franche-comt\u00e9"), ["#bourgogne-franche-comt\u00e9"]);
+});
+
+test("cle a usage unique : jamais deux salons ni deux commandes dans un nom", () => {
+	let pieges = ["#jeux,#aide", "#jeux aide", "#jeux\r\nPRIVMSG #aide :x", "#jeux\n", "#jeux\u0000", "#jeux\u0007", "jeux", "#", "", "0", "&local", `#${"a".repeat(32)}`, "#jeux\u00a0x"];
+	for (let piege of pieges) {
+		assert.deepEqual(takeOneShot(() => memoire({ [ONE_SHOT_KEY]: JSON.stringify([piege]) })), [], JSON.stringify(piege));
+	}
 });
 
 test("cle a usage unique : illisible, absente ou stockage bloque", () => {
